@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 — 2026-12-09
+
+- Each MCP tool now spells out its four hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`,
+  `openWorldHint`) as plain true/false, so directories that read the code, not only clients that
+  ask the server, see them. What the server tells clients is unchanged, and a test now checks it.
+- The README, and so the PyPI page, says how to install uv on Windows, macOS and Linux, and how
+  to restart Claude Desktop so it loads Brainplug.
+- Publishing can run again for a version that is already out, so a GitHub release can follow a
+  release made by hand.
+
 ## 0.4.2 — 2026-11-15
 
 Found by the first real use, asking "when did I first write about…":
