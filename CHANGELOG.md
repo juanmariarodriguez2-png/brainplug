@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — 2026-12-15
+
+- Back to the brain with its short spinal cord, as in 0.4.3: the nervous system of 0.5.0 is
+  gone, and the map, the web app and the pictures look as they did before.
+
 ## 0.5.0 — 2026-12-15
 
 ### A nervous system under the brain

@@ -323,57 +323,6 @@ def match_names(terms: list[list[str]], names: list, skip: set | None = None) ->
 # --------------------------------------------------------------------------- #
 # main entry
 # --------------------------------------------------------------------------- #
-MAX_SPINE = 3000  # messages drawn on the nerves; more would only blur them
-
-
-def nervous_system(items: list[Item], labels: np.ndarray, dated: np.ndarray, months: list[str],
-                   midx: dict[str, int], t0: float, span: float, tz, rng) -> tuple[list, list]:
-    """Every message you wrote, on a nerve: one nerve per month and app, leaving that
-    month's vertebra. Returns the drawn messages and the nerves.
-
-    A message is [x, y, z, gx, gy, gz, topic, time 0..1, nerve, item, place along the nerve].
-    A nerve is [month, app, messages, topic, root xyz, bend xyz, tip xyz]."""
-    last = len(months) - 1
-
-    def month_of(ts: float) -> int:  # a chat's later messages can pass the newest item's date
-        key = datetime.fromtimestamp(ts, tz).strftime("%Y-%m")
-        return midx.get(key, 0 if key < months[0] else last)
-
-    rows = sorted((s.timestamp(), int(labels[i]), i) for i, it in enumerate(items) if dated[i] for s in _stamps(it))
-    group = [(month_of(ts), items[i].source) for ts, _, i in rows]
-    per_app = Counter(src for _, src in group)
-    rank = {src: r for r, (src, _) in enumerate(sorted(per_app.items(), key=lambda kv: (-kv[1], kv[0])))}
-    count = Counter(group)
-    topics: dict[tuple, Counter] = {}
-    for g, (_, lab, _) in zip(group, rows):
-        topics.setdefault(g, Counter())[lab] += 1
-    keys = sorted(count, key=lambda g: (g[0], rank[g[1]]))
-    nerve_of = {g: n for n, g in enumerate(keys)}
-    most = max(count.values())
-    curves = [brain.nerve(m, len(months), rank[src], count[(m, src)], most) for m, src in keys]
-    nerves = [[m, src, count[(m, src)], max(sorted(topics[(m, src)].items()), key=lambda kv: kv[1])[0],
-               *(round(float(v), 3) for point in curve for v in point)]
-              for (m, src), curve in zip(keys, curves)]
-
-    if len(rows) > MAX_SPINE:
-        pick = [int(j * len(rows) / MAX_SPINE) for j in range(MAX_SPINE)]
-        rows, group = [rows[j] for j in pick], [group[j] for j in pick]
-    shown = Counter(nerve_of[g] for g in group)
-    placed: Counter = Counter()
-    when = np.clip((np.array([r[0] for r in rows]) - t0) / span, 0, 1)
-    core = brain.galaxy_core(when, rng)
-    spine = []
-    for j, ((_, lab, i), g) in enumerate(zip(rows, group)):
-        n = nerve_of[g]
-        s = 0.15 + 0.85 * (placed[n] + 0.5) / shown[n]
-        placed[n] += 1
-        xyz = brain.along_nerve(curves[n], [s])[0] + rng.normal(scale=0.012 + 0.01 * s, size=3)
-        spine.append([*(round(float(v), 3) for v in xyz), *(round(float(v), 3) for v in core[j]),
-                      lab, round(float(when[j]), 4), n, i, round(s, 3)])
-    return spine, nerves
-
-
-# --------------------------------------------------------------------------- #
 def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = None, private: bool = False,
             rename: dict[int, str] | None = None, title: str = "My Brainplug",
             seed: int = 0, keep: dict | None = None, names: list | None = None) -> dict:
@@ -463,14 +412,26 @@ def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = 
             "tm": own_terms[i], "u": 0 if dated[i] else 1,
         })
 
+    # ---- spine / core: every message you wrote, oldest first ------------ #
+    rows = sorted((s.timestamp(), int(labels[i]))
+                  for i, it in enumerate(items) if dated[i] for s in _stamps(it))
+    if len(rows) > 3000:
+        rows = [rows[int(j * len(rows) / 3000)] for j in range(3000)]
+    along = np.linspace(0.02, 0.98, len(rows))
+    spine_xyz = brain.spine_points(len(rows), rng, jitter=0.85, t=along)
+    spine_t = np.clip((np.array([r[0] for r in rows]) - t0) / span, 0, 1)
+    core_xyz = brain.galaxy_core(spine_t, rng)
+    spine = [
+        [*(round(float(v), 3) for v in spine_xyz[j]), *(round(float(v), 3) for v in core_xyz[j]),
+         rows[j][1], round(float(spine_t[j]), 4)]
+        for j in range(len(rows))
+    ]
+
+    # ---- waves: items per month and topic -------------------------------- #
     first = datetime.fromtimestamp(t0, tz)
     last = datetime.fromtimestamp(t1, tz)
     months = month_range(first, last)
     midx = {m: i for i, m in enumerate(months)}
-
-    spine, nerves = nervous_system(items, labels, dated, months, midx, t0, span, tz, rng)
-
-    # ---- waves: items per month and topic -------------------------------- #
     waves = np.zeros((k, len(months)), dtype=int)
     for i, it in enumerate(items):
         if dated[i]:
@@ -485,9 +446,6 @@ def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = 
         "items": items_out,
         "edges": edges,
         "spine": spine,
-        "nerves": nerves,
-        "vertebrae": [[round(v, 3) for v in row] for row in brain.vertebrae(len(months))],
-        "cord": [[round(v, 3) for v in row] for row in brain.cord()],
         "months": months,
         "waves": waves.tolist(),
         "review": review(items, labels, dated, k, edges, topic_bridges(Z, labels, k), tz),

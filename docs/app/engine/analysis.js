@@ -5,7 +5,7 @@
 import * as brain from './brain.js';
 import { STOP_WORDS } from './stopwords.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 const PALETTE = ['#4cc9f0', '#f72585', '#b8f35a', '#ffb703', '#9d4edd', '#2ec4b6', '#ff6b6b', '#ffd6a5', '#80ffdb',
   '#c77dff', '#f15bb5', '#00bbf9', '#fee440', '#a0c4ff', '#ff9f1c', '#06d6a0'];
 const KINDS = ['chat', 'note', 'message'];
@@ -538,64 +538,6 @@ export function matchNames(terms, names, skip = new Set()) {
   return out;
 }
 
-// ------------------------------------------------------------ nervous system
-const MAX_SPINE = 3000;  // messages drawn on the nerves; more would only blur them
-
-/**
- * Every message you wrote, on a nerve: one nerve per month and app, leaving that month's vertebra.
- * A message is [x, y, z, gx, gy, gz, topic, time 0..1, nerve, item, place along the nerve];
- * a nerve is [month, app, messages, topic, root xyz, bend xyz, tip xyz]. Same as analysis.nervous_system().
- */
-function nervousSystem(items, labels, dated, months, monthIndex, t0, span, rng) {
-  const last = months.length - 1;
-  const monthOf = ts => {  // a chat's later messages can pass the newest item's date
-    const key = ym(ts);
-    return monthIndex.has(key) ? monthIndex.get(key) : key < months[0] ? 0 : last;
-  };
-  let rows = [];
-  items.forEach((it, i) => { if (dated[i]) for (const s of stamps(it)) rows.push([s, labels[i], i]); });
-  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  let group = rows.map(([ts, , i]) => [monthOf(ts), items[i].source]);
-  const gkey = ([m, src]) => `${m}\u0000${src}`;
-  const perApp = new Map(), count = new Map(), topics = new Map();
-  group.forEach((g, j) => {
-    perApp.set(g[1], (perApp.get(g[1]) || 0) + 1);
-    count.set(gkey(g), (count.get(gkey(g)) || 0) + 1);
-    if (!topics.has(gkey(g))) topics.set(gkey(g), new Map());
-    const t = topics.get(gkey(g));
-    t.set(rows[j][1], (t.get(rows[j][1]) || 0) + 1);
-  });
-  const rank = new Map([...perApp].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([src], r) => [src, r]));
-  const keys = [...count.keys()].map(k => { const [m, src] = k.split('\u0000'); return [+m, src]; })
-    .sort((a, b) => a[0] - b[0] || rank.get(a[1]) - rank.get(b[1]));
-  const nerveOf = new Map(keys.map((g, n) => [gkey(g), n]));
-  const most = Math.max(...count.values());
-  const curves = keys.map(([m, src]) => brain.nerve(m, months.length, rank.get(src), count.get(gkey([m, src])), most));
-  const nerves = keys.map((g, n) => {
-    const top = [...topics.get(gkey(g))].sort((a, b) => a[0] - b[0]).reduce((best, cur) => (cur[1] > best[1] ? cur : best));
-    return [g[0], g[1], count.get(gkey(g)), top[0], ...curves[n].flat().map(v => round(v, 3))];
-  });
-
-  if (rows.length > MAX_SPINE) {
-    const pick = Array.from({ length: MAX_SPINE }, (_, j) => Math.floor(j * rows.length / MAX_SPINE));
-    rows = pick.map(j => rows[j]);
-    group = pick.map(j => group[j]);
-  }
-  const shown = new Map(), placed = new Map();
-  group.forEach(g => { const n = nerveOf.get(gkey(g)); shown.set(n, (shown.get(n) || 0) + 1); });
-  const when = rows.map(r => Math.min(1, Math.max(0, (r[0] - t0) / span)));
-  const core = brain.galaxyCore(when, rng);
-  const spine = rows.map(([, lab, i], j) => {
-    const n = nerveOf.get(gkey(group[j]));
-    const s = 0.15 + 0.85 * ((placed.get(n) || 0) + 0.5) / shown.get(n);
-    placed.set(n, (placed.get(n) || 0) + 1);
-    const jitter = 0.012 + 0.01 * s;
-    const xyz = brain.alongNerve(curves[n], s).map(v => v + rng.normal(jitter));
-    return [...xyz.map(v => round(v, 3)), ...core[j].map(v => round(v, 3)), lab, round(when[j], 4), n, i, round(s, 3)];
-  });
-  return { spine, nerves };
-}
-
 // ------------------------------------------------------------ main entry
 /**
  * items: from sources.load(). options: { topics, private, rename: {index: name}, title, seed, progress }.
@@ -667,19 +609,25 @@ export function analyse(items, options = {}) {
     tm: own ? own[i] : null, u: dated[i] ? 0 : 1,
   }));
 
-  const months = monthRange(t0, t1), monthIndex = new Map(months.map((m, i) => [m, i]));
-  const { spine, nerves } = nervousSystem(items, labels, dated, months, monthIndex, t0, span, rng);
+  // spine / core: every message you wrote, oldest first
+  let rows = [];
+  items.forEach((it, i) => { if (dated[i]) for (const s of stamps(it)) rows.push([s, labels[i]]); });
+  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (rows.length > 3000) rows = Array.from({ length: 3000 }, (_, j) => rows[Math.floor(j * rows.length / 3000)]);
+  const along = rows.map((_, j) => (rows.length > 1 ? 0.02 + 0.96 * j / (rows.length - 1) : 0.02));
+  const spineXyz = brain.spinePoints(rows.length, rng, 0.85, along);
+  const spineT = rows.map(r => Math.min(1, Math.max(0, (r[0] - t0) / span)));
+  const core = brain.galaxyCore(spineT, rng);
+  const spine = rows.map((r, j) => [...spineXyz[j].map(v => round(v, 3)), ...core[j].map(v => round(v, 3)), r[1], round(spineT[j], 4)]);
 
+  const months = monthRange(t0, t1), monthIndex = new Map(months.map((m, i) => [m, i]));
   const waves = Array.from({ length: k }, () => new Array(months.length).fill(0));
   items.forEach((it, i) => { if (dated[i]) waves[labels[i]][monthIndex.get(ym(it.created))]++; });
 
   return {
     meta: { title, private: isPrivate, version: VERSION, generated: ymd(Date.now()) },
     numbers: summary(items, dated, isPrivate),
-    topics, points, items: itemsOut, edges, spine, nerves,
-    vertebrae: brain.vertebrae(months.length).map(row => row.map(v => round(v, 3))),
-    cord: brain.cord().map(row => row.map(v => round(v, 3))),
-    months, waves,
+    topics, points, items: itemsOut, edges, spine, months, waves,
     review: review(items, labels, dated, k, edges, topicBridges(Z, d, labels, k)),
     shell: brain.shell(15000, 3 + seed).flat().map(v => round(v, 3)),
   };
