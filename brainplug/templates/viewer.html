@@ -80,6 +80,7 @@
   #tip b { display: block; font-size: 13px; margin-bottom: 2px; }
   .label3d { position: fixed; z-index: 3; font-size: 12px; font-weight: 600; pointer-events: none; transform: translate(-50%, -50%);
     text-shadow: 0 0 6px #000, 0 0 12px #000; white-space: nowrap; }
+  .label3d.tick { font-size: 10px; font-weight: 500; color: var(--muted); }
   #sideToggle { display: none; }
 
   .page { position: fixed; inset: 72px 0 0 0; overflow: auto; padding: 8px 28px 48px; }
@@ -267,7 +268,8 @@ const L = {
     tabs: { brain: 'Brain', timeline: 'Timeline', waves: 'Waves', tables: 'Tables', review: 'Review', numbers: 'Numbers' },
     sub: (n, a, b) => `${n} items · ${a} → ${b}`, private: 'private', search: 'Search…',
     topics: 'Topics', sources: 'Sources', brain: 'Brain', galaxy: 'Galaxy', synapses: 'Synapses',
-    hint: 'Drag to rotate · scroll to zoom · click a dot to open it',
+    hint: 'Drag to rotate · scroll to zoom · click a dot, a nerve or a vertebra',
+    month: 'Month', itemsWord: 'items', groupNone: 'Nothing from that month matches the filters.', nerveNone: 'Nothing written that month.',
     kinds: ['AI chat', 'note', 'message'], kindsPl: ['AI chats', 'notes & docs', 'messages'],
     hidden: 'Hidden (private mode)', nodate: 'no date', words: 'words', msgs: 'messages', sent: 'sent',
     related: 'Related', linked: 'linked', similar: 'similar', none: 'Nothing related found.',
@@ -316,7 +318,8 @@ const L = {
     tabs: { brain: 'Cerebro', timeline: 'Cronología', waves: 'Olas', tables: 'Tablas', review: 'Repaso', numbers: 'Números' },
     sub: (n, a, b) => `${n} elementos · ${a} → ${b}`, private: 'privado', search: 'Buscar…',
     topics: 'Temas', sources: 'Fuentes', brain: 'Cerebro', galaxy: 'Galaxia', synapses: 'Sinapsis',
-    hint: 'Arrastra para girar · rueda para acercar · pulsa un punto para abrirlo',
+    hint: 'Arrastra para girar · rueda para acercar · pulsa un punto, un nervio o una vértebra',
+    month: 'Mes', itemsWord: 'elementos', groupNone: 'Nada de ese mes coincide con los filtros.', nerveNone: 'Ese mes no escribiste nada.',
     kinds: ['chat con IA', 'nota', 'mensaje'], kindsPl: ['chats con IA', 'notas y documentos', 'mensajes'],
     hidden: 'Oculto (modo privado)', nodate: 'sin fecha', words: 'palabras', msgs: 'mensajes', sent: 'enviados',
     related: 'Relacionado', linked: 'enlazado', similar: 'parecido', none: 'No hay nada relacionado.',
@@ -449,15 +452,15 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 const root = new THREE.Group();
 scene.add(root);
 
-const U = { uScale: { value: 1 }, uTime: { value: 0 }, uMorph: { value: 0 }, uCut: { value: 1 } };
+const U = { uScale: { value: 1 }, uTime: { value: 0 }, uMorph: { value: 0 }, uCut: { value: 1 }, uFlash: { value: 0 } };
 const vert = `
   attribute vec3 pos2; attribute float size; attribute float alpha; attribute vec3 color; attribute float tn; attribute float shape;
-  uniform float uScale; uniform float uTime; uniform float uMode; uniform float uMorph; uniform float uCut;
+  uniform float uScale; uniform float uTime; uniform float uMode; uniform float uMorph; uniform float uCut; uniform float uFlash;
   varying vec3 vColor; varying float vAlpha; varying float vShape;
   void main() {
     vec3 p = mix(position, pos2, uMorph);
     float a = alpha;
-    if (uMode > 0.5 && uMode < 1.5) a *= 0.65 + 0.35 * sin(uTime * 1.3 + position.y * 5.0 + position.z * 3.0);
+    if (uMode > 0.5 && uMode < 1.5) a *= (0.65 + 0.35 * sin(uTime * 1.3 + position.y * 5.0 + position.z * 3.0)) * (1.0 + 0.7 * uFlash);
     if (uMode > 1.5) a *= 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * 2.2 - position.y * 7.0), 3.0);
     a *= step(tn, uCut);
     float fresh = (1.0 - smoothstep(0.0, 0.035, uCut - tn)) * step(uCut, 0.999) * step(0.0, tn);
@@ -516,10 +519,129 @@ const baseSize = P.map(p => 15 * p[7]);
 const ptCloud = cloud([['position', flat(P, 0, 3), 3], ['pos2', flat(P, 3, 6), 3], ['color', P.flatMap(p => rgb(p[6])), 3],
   ['size', baseSize.slice(), 1], ['alpha', new Float32Array(P.length).fill(0.95), 1], ['tn', P.map(p => p[8]), 1], ['shape', P.map(p => p[9]), 1]], 0);
 
-const SP = DATA.spine;
-const spCloud = cloud([['position', flat(SP, 0, 3), 3], ['pos2', flat(SP, 3, 6), 3], ['color', SP.flatMap(s => rgb(s[6])), 3],
-  ['size', new Float32Array(SP.length).fill(5), 1], ['alpha', new Float32Array(SP.length).fill(0.75), 1],
-  ['tn', SP.map(s => s[7]), 1], ['shape', new Float32Array(SP.length), 1]], 2);
+// nervous system: the cord under the brain, one vertebra per month, one nerve per app and month,
+// every message you wrote on its nerve, and impulses running along the nerves and up to the brain
+const SP = DATA.spine, NV = DATA.nerves || [], VT = DATA.vertebrae || [], CORD = DATA.cord || [], MONTHS = DATA.months;
+const OLD = SP.length > 0 && SP[0].length < 11;  // a file made before the nervous system
+const rowNerve = j => (OLD ? -1 : SP[j][8]), rowItem = j => (OLD ? -1 : SP[j][9]);
+const T0 = Date.parse(N.first), T1 = Date.parse(N.last);
+const monthT = m => Math.max(0, Math.min(1, (Date.parse(MONTHS[m] + '-01') - T0) / Math.max(1, T1 - T0)));
+const seedOf = n => (n < 0 ? -1 : (n * 0.618034) % 1);
+const rowVis = new Uint8Array(SP.length).fill(1), rowsIn = new Uint32Array(NV.length);
+SP.forEach((_, j) => { if (rowNerve(j) >= 0) rowsIn[rowNerve(j)]++; });
+const IMPULSE = `float impulse(float s, float seed) {
+    if (seed < 0.0) return 0.0;
+    float q = 1.15 - 1.3 * fract(uTime * 0.28 + seed);  // from the tip of the nerve (s = 1) to the cord (s = 0)
+    return exp(-pow(s - q, 2.0) / 0.004);
+  }`;
+const nerveVert = `attribute vec3 pos2; attribute float size; attribute float alpha; attribute vec3 color; attribute float tn;
+  attribute float sp; attribute float seed;
+  uniform float uScale; uniform float uTime; uniform float uMorph; uniform float uCut;
+  varying vec3 vColor; varying float vAlpha;
+  ${IMPULSE}
+  void main() {
+    float glow = impulse(sp, seed) * (1.0 - uMorph);
+    float fresh = (1.0 - smoothstep(0.0, 0.035, uCut - tn)) * step(uCut, 0.999) * step(0.0, tn);
+    vColor = color * (0.8 + 1.5 * glow) + fresh * 0.6;
+    vAlpha = alpha * step(tn, uCut) * (0.65 + 0.35 * glow);
+    vec4 mv = modelViewMatrix * vec4(mix(position, pos2, uMorph), 1.0);
+    gl_PointSize = size * (1.0 + 0.8 * glow + 1.8 * fresh) * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const cordVert = `attribute vec3 pos2; attribute float cu;
+  uniform float uScale; uniform float uTime; uniform float uMorph;
+  varying vec3 vColor; varying float vAlpha;
+  void main() {
+    float g = 0.0;
+    for (int k = 0; k < 3; k++) {  // three impulses climbing the cord to the brain
+      float q = 1.1 - 1.2 * fract(uTime * 0.12 + float(k) / 3.0);
+      g += exp(-pow(cu - q, 2.0) / 0.0009);
+    }
+    g *= 1.0 - uMorph;
+    vColor = vec3(0.55, 0.65, 0.95) * (0.8 + 1.1 * g);
+    vAlpha = 0.5 * (0.75 + 0.35 * g);
+    vec4 mv = modelViewMatrix * vec4(mix(position, pos2, uMorph), 1.0);
+    gl_PointSize = 5.0 * (1.0 + 0.35 * g) * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const fiberVert = `attribute vec3 color; attribute float alpha; attribute float tn; attribute float sp; attribute float seed;
+  uniform float uTime; uniform float uMorph; uniform float uCut;
+  varying vec3 vColor; varying float vAlpha;
+  ${IMPULSE}
+  void main() {
+    float glow = impulse(sp, seed);
+    vColor = color * (0.55 + 1.6 * glow);
+    vAlpha = alpha * (1.0 - uMorph) * step(tn, uCut) * (0.45 + 0.55 * glow);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const dotFrag = `varying vec3 vColor; varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    float a = smoothstep(0.5, 0.0, d);
+    gl_FragColor = vec4(vColor * (0.6 + 0.8 * smoothstep(0.18, 0.0, d)), a * a * vAlpha);
+  }`;
+const fiberFrag = `varying vec3 vColor; varying float vAlpha; void main() { gl_FragColor = vec4(vColor, vAlpha); }`;
+function shaded(Kind, attrs, vertexShader, fragmentShader) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, arr, n] of attrs) g.setAttribute(name, new THREE.Float32BufferAttribute(arr, n));
+  const obj = new Kind(g, new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, uniforms: U }));
+  obj.frustumCulled = false;
+  root.add(obj);
+  return obj;
+}
+
+// the cord: a glowing tube of dust that turns into galactic dust, like the brain's outline
+const nCord = CORD.length > 1 ? 1800 : 0, cordPos = new Float32Array(nCord * 3), cordDust = new Float32Array(nCord * 3), cordU = new Float32Array(nCord);
+for (let i = 0; i < nCord; i++) {
+  const u = rnd(), f = u * (CORD.length - 1), j = Math.min(CORD.length - 2, Math.floor(f)), w = f - j;
+  const c = [0, 1, 2, 3].map(a => CORD[j][a] * (1 - w) + CORD[j + 1][a] * w), ang = rnd() * 6.2832, rr = c[3] * Math.sqrt(rnd());
+  cordPos.set([c[0] + rr * Math.cos(ang), c[1], c[2] + rr * Math.sin(ang)], i * 3);
+  const r = 0.3 + 1.9 * Math.sqrt(rnd()), a2 = rnd() * 6.2832;
+  cordDust.set([r * Math.cos(a2), gauss() * 0.045, r * Math.sin(a2)], i * 3);
+  cordU[i] = u;
+}
+shaded(THREE.Points, [['position', cordPos, 3], ['pos2', cordDust, 3], ['cu', cordU, 1]], cordVert, dotFrag);
+
+// the vertebrae: a ring per month, brighter where a year begins
+const RING = 18, ring = { pos: [], color: [], alpha: [], tn: [], sp: [], seed: [] };
+VT.forEach(([x, y, z, r], m) => {
+  const year = m === 0 || MONTHS[m].endsWith('-01'), c = year ? [0.78, 0.82, 1] : [0.46, 0.52, 0.72], t = monthT(m);
+  for (let i = 0; i < RING; i++) {
+    for (const a of [i, i + 1]) {
+      const ang = 2 * Math.PI * a / RING;
+      ring.pos.push(x + r * Math.cos(ang), y, z + 0.8 * r * Math.sin(ang));
+      ring.color.push(...c); ring.alpha.push(year ? 0.85 : 0.55); ring.tn.push(t); ring.sp.push(0); ring.seed.push(-1);
+    }
+  }
+});
+shaded(THREE.LineSegments, Object.entries(ring).map(([k, a]) => [k === 'pos' ? 'position' : k, a, k === 'pos' || k === 'color' ? 3 : 1]), fiberVert, fiberFrag);
+
+// the nerves: a curve from the vertebra outwards, coloured by the month's main topic in that app,
+// that splits into finer fibres towards its end
+const FIB = 10, TWIG = 6, PER = 2 * (FIB + 2 * TWIG), fib = { pos: [], color: [], alpha: [], tn: [], sp: [], seed: [] };
+const bezier = (n, s) => [0, 1, 2].map(a => (1 - s) ** 2 * n[4 + a] + 2 * (1 - s) * s * n[7 + a] + s * s * n[10 + a]);
+NV.forEach((n, k) => {
+  const c = rgb(n[3]), t = monthT(n[0]), seed = seedOf(k);
+  const dx = n[10] - n[4], dz = n[12] - n[6], len = Math.hypot(dx, n[11] - n[5], dz) || 1, side = [-dz / len, 0, dx / len];
+  const push = (p, s, a) => { fib.pos.push(...p); fib.color.push(...c); fib.alpha.push(a); fib.tn.push(t); fib.sp.push(s); fib.seed.push(seed); };
+  for (let i = 0; i < FIB; i++) for (const s of [i / FIB, (i + 1) / FIB]) push(bezier(n, s), s, 0.5);
+  for (const [w, drop] of [[1, 0.25], [-0.8, 0.6]]) {  // two fibres leaving the nerve after its middle
+    for (let i = 0; i < TWIG; i++) {
+      for (const f of [i / TWIG, (i + 1) / TWIG]) {
+        const s = 0.5 + 0.55 * f, p = bezier(n, Math.min(1, s)), out = len * 0.24 * f ** 1.4;
+        push([p[0] + side[0] * out * w, p[1] - out * drop, p[2] + side[2] * out * w], s, 0.3);
+      }
+    }
+  }
+});
+const fibers = shaded(THREE.LineSegments, Object.entries(fib).map(([k, a]) => [k === 'pos' ? 'position' : k, a, k === 'pos' || k === 'color' ? 3 : 1]), fiberVert, fiberFrag);
+
+// every message you wrote, on its nerve
+const spCloud = shaded(THREE.Points, [['position', flat(SP, 0, 3), 3], ['pos2', flat(SP, 3, 6), 3], ['color', SP.flatMap(s => rgb(s[6])), 3],
+  ['size', new Float32Array(SP.length).fill(5.5), 1], ['alpha', new Float32Array(SP.length).fill(0.85), 1], ['tn', SP.map(s => s[7]), 1],
+  ['sp', SP.map(s => (OLD ? 0.5 : s[10])), 1], ['seed', SP.map((_, j) => seedOf(rowNerve(j))), 1]], nerveVert, dotFrag);
 
 // lines: all connections ("synapses") and the selected item's connections
 const lineVert = `attribute vec3 pos2; attribute float tn; uniform float uMorph; varying float vT;
@@ -561,9 +683,20 @@ function refilter() {
     n += vis[i];
   }
   a.needsUpdate = true;
-  const sa = spCloud.geometry.attributes.alpha;
-  SP.forEach((s, i) => { sa.array[i] = S.focus < 0 || s[6] === S.focus ? 0.75 : 0.04; });
+  const sa = spCloud.geometry.attributes.alpha, lit = new Uint8Array(NV.length);
+  SP.forEach((s, j) => {
+    const i = rowItem(j), on = i >= 0 ? vis[i] : S.focus < 0 || s[6] === S.focus;
+    rowVis[j] = on ? 1 : 0;
+    sa.array[j] = on ? 0.85 : 0.04;
+    if (on && rowNerve(j) >= 0) lit[rowNerve(j)] = 1;
+  });
   sa.needsUpdate = true;
+  const fa = fibers.geometry.attributes.alpha;
+  NV.forEach((n, k) => {
+    const on = lit[k] || (!rowsIn[k] && !S.off.has(n[1]) && (S.focus < 0 || n[3] === S.focus) && !S.q);
+    for (let i = 0; i < PER; i++) fa.array[k * PER + i] = on ? (i < 2 * FIB ? 0.5 : 0.3) : 0.035;
+  });
+  fa.needsUpdate = true;
   labels.forEach((l, k) => { l.el.style.opacity = S.focus < 0 || S.focus === k ? 1 : 0.15; });
   $('subtitle').textContent = n === IT.length ? L.sub(fmt(N.items), N.first, N.last) : `${fmt(n)} / ${fmt(IT.length)}`;
   drawLegend();
@@ -573,6 +706,9 @@ function refilter() {
 function recolor() {
   const c = ptCloud.geometry.attributes.color; P.forEach((p, i) => c.array.set(rgb(p[6]), i * 3)); c.needsUpdate = true;
   const sc = spCloud.geometry.attributes.color; SP.forEach((s, i) => sc.array.set(rgb(s[6]), i * 3)); sc.needsUpdate = true;
+  const fc = fibers.geometry.attributes.color;
+  NV.forEach((n, k) => { const c = rgb(n[3]); for (let i = 0; i < PER; i++) fc.array.set(c, (k * PER + i) * 3); });
+  fc.needsUpdate = true;
   labels.forEach((l, k) => { l.el.style.color = col(k); });
   drawLegend(); select(S.sel); views[S.view]();
 }
@@ -584,6 +720,18 @@ const labels = TP.map(t => {
   el.className = 'label3d'; el.style.color = col(t.id); el.textContent = t.name;
   $('labels').appendChild(el);
   return { el, a: centre(t.id, 0), b: centre(t.id, 3) };
+});
+
+const ticks = [];
+if (MONTHS.length < 18) {
+  const every = Math.max(1, Math.ceil(MONTHS.length / 6));
+  MONTHS.forEach((k, m) => { if (m % every === 0) ticks.push([m, monthName(k)]); });
+} else MONTHS.forEach((k, m) => { if (k.endsWith('-01') || (m === 0 && +k.slice(5) <= 7)) ticks.push([m, k.slice(0, 4)]); });
+const tickLabels = ticks.filter(([m]) => VT[m]).map(([m, text]) => {
+  const el = document.createElement('div');
+  el.className = 'label3d tick'; el.textContent = text;
+  $('labels').appendChild(el);
+  return { el, m, at: new THREE.Vector3(VT[m][0] - 0.34, VT[m][1], VT[m][2]) };
 });
 
 /* ------------------------------------------------------- camera, picking */
@@ -602,7 +750,11 @@ addEventListener('pointermove', e => {
   }
   mouse.x = e.clientX; mouse.y = e.clientY;
 });
-el.addEventListener('click', e => { if (moved < 6) select(pick(e.clientX, e.clientY)); });
+el.addEventListener('click', e => {
+  if (moved >= 6) return;
+  const i = pick(e.clientX, e.clientY), spot = i < 0 ? nervous(e.clientX, e.clientY) : null;
+  if (spot) showGroup(spot); else select(i);
+});
 el.addEventListener('wheel', e => { e.preventDefault(); zoom(1 + e.deltaY * 0.001); }, { passive: false });
 el.addEventListener('touchmove', e => {
   if (e.touches.length === 2) {
@@ -629,15 +781,48 @@ function pick(mx, my) {
   }
   return best;
 }
+// the nerve or vertebra under the pointer, in the brain layout
+function nervous(mx, my) {
+  if (S.morph > 0.5) return null;
+  let best = -1, bd = touch ? 22 : 9;
+  for (let j = 0; j < SP.length; j++) {
+    if (!rowVis[j] || SP[j][7] > S.cut || rowNerve(j) < 0) continue;
+    const r = SP[j], m = S.morph;
+    const s = screen(v.set(r[0] + (r[3] - r[0]) * m, r[1] + (r[4] - r[1]) * m, r[2] + (r[5] - r[2]) * m).add(root.position));
+    const d = Math.hypot(s.x - mx, s.y - my);
+    if (s.z <= 1 && d < bd) { bd = d; best = j; }
+  }
+  if (best >= 0) return { nerve: rowNerve(best) };
+  let month = -1;
+  bd = touch ? 20 : 10;
+  VT.forEach(([x, y, z], m) => {
+    if (monthT(m) > S.cut) return;
+    const s = screen(v.set(x, y, z).add(root.position)), d = Math.hypot(s.x - mx, s.y - my);
+    if (s.z <= 1 && d < bd) { bd = d; month = m; }
+  });
+  return month >= 0 ? { month } : null;
+}
+function spotTip(spot) {
+  if (spot.nerve !== undefined) {
+    const [m, app, n, k] = NV[spot.nerve];
+    return `<b>${esc(srcName(app))} · ${monthName(MONTHS[m])}</b><span style="color:${col(k)}">● ${esc(TP[k].name)}</span><br>
+      <span class="muted">${fmt(n)} ${L.msgs}</span>`;
+  }
+  const here = NV.filter(n => n[0] === spot.month).sort((a, b) => b[2] - a[2]), total = here.reduce((s, n) => s + n[2], 0);
+  return `<b>${monthName(MONTHS[spot.month])}</b>` + (total
+    ? `<span class="muted">${fmt(total)} ${L.msgs}</span><br>${here.slice(0, 4).map(n => `${esc(srcName(n[1]))} ${fmt(n[2])}`).join(' · ')}`
+    : `<span class="muted">${L.nerveNone}</span>`);
+}
 const tip = $('tip');
 let hovered = -1;
 function grow(i, f) { if (i >= 0) { const a = ptCloud.geometry.attributes.size; a.array[i] = baseSize[i] * f; a.needsUpdate = true; } }
 function hover() {
   const i = dragging ? -1 : pick(mouse.x, mouse.y);
   if (i !== hovered) { grow(hovered, hovered === S.sel ? 2.6 : 1); hovered = i; grow(i, 2.4); }
-  el.style.cursor = i >= 0 ? 'pointer' : 'grab';
-  if (i < 0) { tip.style.display = 'none'; return; }
-  tip.innerHTML = `<b>${itemTitle(i)}</b><span style="color:${col(IT[i].k)}">● ${esc(TP[IT[i].k].name)}</span><br>
+  const spot = i < 0 && !dragging ? nervous(mouse.x, mouse.y) : null;
+  el.style.cursor = i >= 0 || spot ? 'pointer' : 'grab';
+  if (i < 0 && !spot) { tip.style.display = 'none'; return; }
+  tip.innerHTML = i < 0 ? spotTip(spot) : `<b>${itemTitle(i)}</b><span style="color:${col(IT[i].k)}">● ${esc(TP[IT[i].k].name)}</span><br>
     <span class="muted">${esc(srcName(IT[i].s))} · ${itemDate(i)}</span>`;
   tip.style.display = 'block';
   tip.style.left = Math.min(innerWidth - 270, mouse.x + 14) + 'px';
@@ -674,11 +859,28 @@ function select(i) {
   box.querySelector('#dTopic').onclick = () => { S.focus = it.k; refilter(); };
   box.querySelectorAll('.rel').forEach(r => r.onclick = () => select(+r.dataset.j));
 }
+function showGroup(spot) {
+  select(-1);
+  autoRotate = false;
+  const nerve = spot.nerve !== undefined, m = nerve ? NV[spot.nerve][0] : spot.month, app = nerve ? NV[spot.nerve][1] : null;
+  const key = MONTHS[m], list = order.filter(i => !IT[i].u && IT[i].d.slice(0, 7) === key && (!app || IT[i].s === app) && vis[i]);
+  const msgs = NV.reduce((sum, n) => sum + (n[0] === m && (!app || n[1] === app) ? n[2] : 0), 0);
+  const box = $('detail');
+  box.innerHTML = `<button class="close" aria-label="close">×</button>
+    <span class="chip static">${app ? esc(srcName(app)) : L.month}</span>
+    <h2>${monthName(key)}</h2>
+    <div class="meta">${fmt(msgs)} ${L.msgs} · ${fmt(list.length)} ${L.itemsWord}</div>
+    <div style="margin-top:10px">${list.slice(0, 80).map(i => `<div class="rel" data-j="${i}">${dotHtml(IT[i].k)}<span>${itemTitle(i)}<br>
+      <small>${esc(srcName(IT[i].s))} · ${itemDate(i)}</small></span><small></small></div>`).join('') || `<p class="muted">${L.groupNone}</p>`}</div>`;
+  box.classList.add('on');
+  box.querySelector('.close').onclick = () => select(-1);
+  box.querySelectorAll('.rel').forEach(r => r.onclick = () => select(+r.dataset.j));
+}
 function openItem(i) { show('brain'); if (!vis[i]) { S.focus = -1; S.q = ''; $('q').value = ''; S.off.clear(); refilter(); } select(i); }
 
 /* ---------------------------------------------------- layout, time-lapse */
 document.querySelectorAll('#layout button').forEach(b => b.onclick = () => setLayout(+b.dataset.m));
-const camDist = m => narrow() ? 7.4 + 4.6 * m : 5.0 + 1.9 * m;
+const camDist = m => narrow() ? 10.4 + 1.6 * m : 7.6 - 0.7 * m;
 function setLayout(m) {
   S.morphTo = m;
   document.querySelectorAll('#layout button').forEach(b => b.classList.toggle('on', +b.dataset.m === m));
@@ -722,10 +924,18 @@ function frame() {
   if (Math.abs(S.morphTo - S.morph) < 0.0005) S.morph = S.morphTo;
   if (gliding) { pitch += (pitchTo - pitch) * 0.05; dist += (distTo - dist) * 0.05; if (Math.abs(distTo - dist) < 0.01) gliding = false; }
   U.uMorph.value = S.morph; U.uTime.value = t;
-  root.position.y = 0.32 * (1 - S.morph);
+  let flash = 0;  // an impulse reaching the top of the cord lights the brain up
+  for (let k = 0; k < 3; k++) { const q = 1.1 - 1.2 * ((t * 0.12 + k / 3) % 1); flash += Math.exp(-(q * q) / 0.003); }
+  U.uFlash.value = flash * (1 - S.morph);
+  root.position.y = (narrow() ? 0.9 : 1.25) * (1 - S.morph);  // on a phone the header is taller
   camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
   camera.lookAt(0, 0, 0);
   labels.forEach(l => { const s = screen(v.copy(l.a).lerp(l.b, S.morph).add(root.position)); l.el.style.left = s.x + 'px'; l.el.style.top = s.y + 'px'; });
+  tickLabels.forEach(l => {
+    const s = screen(v.copy(l.at).add(root.position));
+    l.el.style.left = s.x + 'px'; l.el.style.top = s.y + 'px';
+    l.el.style.opacity = (1 - S.morph) * (monthT(l.m) <= S.cut ? 1 : 0.2);
+  });
   if (!touch) hover();
   renderer.render(scene, camera);
 }
@@ -1040,10 +1250,13 @@ setCut(1);
 frame();
 // small API used by the screenshot and test scripts
 window.__bp = {
-  ready: true, state: S, show, select, openItem, setLayout, setCut,
+  ready: true, state: S, show, select, openItem, setLayout, setCut, showGroup,
   pause: () => { autoRotate = false; clearTimeout(idle); }, yaw: y => { yaw = y; },
   morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 0.44 * m; dist = distTo = camDist(m); gliding = false; },
   project: i => { const s = screen(place(i, new THREE.Vector3())); return { x: s.x, y: s.y }; },
+  // where message j (on its nerve) and vertebra m are on screen, in the brain layout
+  projectMessage: j => { const r = SP[j], s = screen(new THREE.Vector3(r[0], r[1], r[2]).add(root.position)); return { x: s.x, y: s.y, nerve: rowNerve(j) }; },
+  projectVertebra: m => { const s = screen(new THREE.Vector3(VT[m][0], VT[m][1], VT[m][2]).add(root.position)); return { x: s.x, y: s.y }; },
 };
 </script>
 </body>
