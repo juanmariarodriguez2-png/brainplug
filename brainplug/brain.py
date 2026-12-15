@@ -1,9 +1,8 @@
-"""Geometry for the brain-shaped point cloud and the nervous system below it.
+"""Geometry for the brain-shaped point cloud.
 
 Coordinates: x = left/right, y = up, z = front (+) / back (-).
-The brain is built from a few ellipsoids (hemispheres, temporal lobes,
-cerebellum). Below it runs the spinal cord, one vertebra per month, and from
-each vertebra the nerves of that month: one per app you wrote in.
+The shape is built from a few ellipsoids (hemispheres, temporal lobes,
+cerebellum) plus a curved brainstem and spinal cord.
 """
 
 from __future__ import annotations
@@ -21,14 +20,15 @@ TEMPORAL = [
 ]
 CEREBELLUM = (np.array([0.0, -0.40, -0.62]), np.array([0.52, 0.24, 0.32]))
 
-# Brainstem and spinal cord: from just under the brain down CORD_LENGTH, with the
-# spine's natural curves (forward at the neck, back at the chest, forward again low).
-CORD_TOP = -0.30
-CORD_LENGTH = 2.6
-CORD_SAMPLES = 48
-# Directions (degrees around the cord, 0 = right, 90 = front) of each app's nerves,
-# by how much you wrote there: alternating left and right, spreading front and back.
-NERVE_AZIMUTH = [160, 20, 205, -25, 130, 50, 230, -50, 115, 65, 245, -65]
+# Brainstem + spinal cord as a polyline with a radius per vertex.
+SPINE_PATH = np.array([
+    [0.0, -0.30, -0.22],
+    [0.0, -0.70, -0.32],
+    [0.0, -1.05, -0.40],
+    [0.0, -1.40, -0.45],
+    [0.0, -1.85, -0.44],
+])
+SPINE_RADIUS = np.array([0.13, 0.12, 0.09, 0.07, 0.06])
 
 CEREBRUM = HEMISPHERES + TEMPORAL
 
@@ -93,6 +93,7 @@ def shell(n: int = 15000, seed: int = 3) -> np.ndarray:
     folia = 1.0 + 0.06 * np.sin(38 * d[:, 1])  # horizontal stripes
     cer = c + d * r * folia[:, None]
     parts.append(cer[~inside_cerebrum(cer)])
+    parts.append(spine_points(int(n * 0.06), rng, jitter=1.0))
     return np.vstack(parts)
 
 
@@ -105,54 +106,26 @@ def inside_cerebrum_excluding(p: np.ndarray, skip) -> np.ndarray:
     return mask
 
 
-def cord_at(u: float) -> tuple[list[float], float]:
-    """Centre and radius of the spinal cord at u (0 = top, under the brain; 1 = bottom)."""
-    y = CORD_TOP - CORD_LENGTH * u
-    z = -0.22 - 0.18 * u + 0.06 * np.sin(3 * np.pi * u)
-    r = (0.13 - 0.06 * u) * min(1.0, max(0.35, (1 - u) / 0.08))
-    return [0.0, float(y), float(z)], float(r)
+def spine_curve(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Point and radius along the spine for t in [0, 1] (0 = bottom, 1 = top)."""
+    s = (1.0 - np.asarray(t)) * (len(SPINE_PATH) - 1)
+    i = np.clip(np.floor(s).astype(int), 0, len(SPINE_PATH) - 2)
+    f = (s - i)[:, None]
+    pts = SPINE_PATH[i] * (1 - f) + SPINE_PATH[i + 1] * f
+    rad = SPINE_RADIUS[i] * (1 - f[:, 0]) + SPINE_RADIUS[i + 1] * f[:, 0]
+    return pts, rad
 
 
-def cord() -> list[list[float]]:
-    """The cord as a polyline from top to bottom: [x, y, z, radius] per sample."""
-    return [[*c, r] for c, r in (cord_at(i / (CORD_SAMPLES - 1)) for i in range(CORD_SAMPLES))]
-
-
-def vertebra_u(m: int, months: int) -> float:
-    """Where month m (0 = oldest) sits on the cord: the newest month just under the brain."""
-    return 1.0 - (0.03 + 0.85 * (m + 0.5) / max(1, months))  # the first ring sits below the cerebellum
-
-
-def vertebrae(months: int) -> list[list[float]]:
-    """One ring per month: [x, y, z, ring radius]."""
-    out = []
-    for m in range(months):
-        c, r = cord_at(vertebra_u(m, months))
-        out.append([*c, 1.7 * r])
-    return out
-
-
-def nerve(m: int, months: int, rank: int, count: int, most: int) -> list[list[float]]:
-    """The nerve leaving month m's vertebra for the app ranked ``rank``: a curve
-    [root, bend, tip] that starts level and droops outwards (more so lower down, like the
-    nerves to the legs), longer when you wrote more."""
-    u = vertebra_u(m, months)
-    c, r = cord_at(u)
-    az = np.radians(NERVE_AZIMUTH[rank % len(NERVE_AZIMUTH)] + 7 * (rank // len(NERVE_AZIMUTH))
-                    + 9 * np.sin(2.3 * m + 1.7 * rank))
-    dx, dz = float(np.cos(az)), float(np.sin(az))
-    length = 0.18 + 0.72 * np.sqrt(count / max(1, most))
-    root = [c[0] + dx * r, c[1], c[2] + dz * r]
-    bend = [root[0] + dx * 0.55 * length, root[1] - 0.05 * length, root[2] + dz * 0.55 * length]
-    tip = [root[0] + dx * 0.95 * length, root[1] - (0.3 + 0.3 * u) * length, root[2] + dz * 0.95 * length]
-    return [root, bend, tip]
-
-
-def along_nerve(curve: list[list[float]], s: np.ndarray) -> np.ndarray:
-    """Points at s in [0, 1] along a nerve (a quadratic Bezier curve)."""
-    a, b, c = (np.asarray(p) for p in curve)
-    s = np.asarray(s)[:, None]
-    return (1 - s) ** 2 * a + 2 * (1 - s) * s * b + s ** 2 * c
+def spine_points(n: int, rng: np.random.Generator, jitter: float = 0.8,
+                 t: np.ndarray | None = None) -> np.ndarray:
+    t = rng.random(n) if t is None else np.asarray(t)
+    pts, rad = spine_curve(t)
+    ang = rng.uniform(0, 2 * np.pi, len(t))
+    r = rad * np.sqrt(rng.random(len(t))) * jitter
+    pts = pts.copy()
+    pts[:, 0] += r * np.cos(ang)
+    pts[:, 2] += r * np.sin(ang)
+    return pts
 
 
 def anchors(k: int, seed: int = 11) -> np.ndarray:

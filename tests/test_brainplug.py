@@ -4,7 +4,6 @@ import threading
 import urllib.error
 import urllib.request
 import zipfile
-from collections import Counter
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -253,51 +252,6 @@ def test_layouts_and_connections():
     assert counts == sorted(counts, reverse=True)
     assert sum(map(sum, payload["waves"])) == n
     assert {"rising", "fading", "dormant", "bridges", "cross", "deep", "year_ago"} <= set(payload["review"])
-
-
-
-def test_nervous_system(monkeypatch):
-    monkeypatch.setattr(analysis, "MAX_SPINE", 400)  # fewer drawn messages than written ones
-    items = demo.generate(n=300)
-    payload = analysis.analyse(items, TZ)
-    months, nerves, spine = payload["months"], payload["nerves"], payload["spine"]
-
-    # the cord hangs under the brain; one vertebra per month, the newest at the top
-    cord, vert = np.array(payload["cord"]), np.array(payload["vertebrae"])
-    assert cord[0, 1] == brain.CORD_TOP and cord[-1, 1] == pytest.approx(brain.CORD_TOP - brain.CORD_LENGTH, abs=1e-3)
-    assert len(vert) == len(months) > 6 and (np.diff(vert[:, 1]) > 0).all() and vert[:, 1].max() < brain.CORD_TOP
-
-    # one nerve per month and app, counting every message written there that month
-    def month(stamp):
-        key = stamp.astimezone(TZ).strftime("%Y-%m")
-        return months.index(key) if key in months else (0 if key < months[0] else len(months) - 1)
-    written = Counter((month(s), it.source) for it in items if it.dated for s in analysis._stamps(it))
-    assert {(m, src): n for m, src, n, *_ in nerves} == written
-    assert sum(written.values()) > len(spine) == analysis.MAX_SPINE
-
-    # nerves leave the cord's surface and droop outwards; the app you use most goes left
-    per_app = Counter()
-    for (_, src), n in written.items():
-        per_app[src] += n
-    first = sorted(per_app.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-    for m, src, _count, topic, *xyz in nerves:
-        root, _, tip = np.reshape(xyz, (3, 3))
-        centre, r = brain.cord_at(brain.vertebra_u(m, len(months)))
-        assert np.hypot(root[0] - centre[0], root[2] - centre[2]) == pytest.approx(r, abs=2e-3)
-        assert tip[1] < root[1] and np.hypot(tip[0], tip[2] - centre[2]) > r
-        assert 0 <= topic < len(payload["topics"])
-        if src == first:
-            assert tip[0] < root[0]
-    short, long = (np.linalg.norm(np.subtract(c[2], c[0])) for c in (brain.nerve(3, 10, 0, 2, 50), brain.nerve(3, 10, 0, 50, 50)))
-    assert short < long
-
-    # every drawn message sits on the nerve of its own app and month
-    for x, y, z, *_galaxy, _topic, t, n, i, s in spine:
-        xyz = (x, y, z)
-        nerve = nerves[n]
-        on = brain.along_nerve(np.reshape(nerve[4:], (3, 3)).tolist(), [s])[0]
-        assert np.linalg.norm(np.subtract(xyz, on)) < 0.12 and 0.15 < s <= 1
-        assert items[i].source == nerve[1] and 0 <= t <= 1
 
 
 def test_undated_items_do_not_distort_time():
