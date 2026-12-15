@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 — 2026-12-15
+
+### A nervous system under the brain
+- The spinal cord is longer and curves like a real spine, and it is your timeline: one vertebra
+  per month, the newest just under the brain.
+- From each vertebra leaves a nerve for every app you wrote in that month (ChatGPT, Claude,
+  Gmail, WhatsApp, Obsidian…), longer when you wrote more, coloured by that month's main topic
+  there, and splitting into finer fibres. Each app keeps its own direction, so its nerves line up.
+- Every message you wrote sits on its nerve, and impulses run along the nerves and up the cord;
+  when one reaches the top, the brain lights up.
+- Point at a nerve to see the app, the month and how much you wrote; click it to list what you
+  wrote there that month. A vertebra shows the whole month, app by app. Years are marked on the
+  spine, and search, topic and app filters light the nerves up too.
+- Both engines, Python and the browser, build the same nerves, vertebrae and cord, and a test
+  checks it. In the Galaxy layout the nervous system fades and the messages form the core, as before.
+
 ## 0.4.3 — 2026-12-09
 
 - Each MCP tool now spells out its four hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`,

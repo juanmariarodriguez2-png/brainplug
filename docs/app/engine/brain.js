@@ -1,11 +1,12 @@
-// Geometry for the brain-shaped point cloud and for the spiral galaxy.
+// Geometry for the brain-shaped point cloud, the nervous system below it and the spiral galaxy.
 // A port of brainplug/brain.py: x = left/right, y = up, z = front (+) / back (-).
 
 const HEMISPHERES = [[[-0.30, 0.15, 0.00], [0.52, 0.62, 0.95]], [[0.30, 0.15, 0.00], [0.52, 0.62, 0.95]]];
 const TEMPORAL = [[[-0.50, -0.22, 0.18], [0.30, 0.30, 0.55]], [[0.50, -0.22, 0.18], [0.30, 0.30, 0.55]]];
 const CEREBELLUM = [[0.0, -0.40, -0.62], [0.52, 0.24, 0.32]];
-const SPINE_PATH = [[0, -0.30, -0.22], [0, -0.70, -0.32], [0, -1.05, -0.40], [0, -1.40, -0.45], [0, -1.85, -0.44]];
-const SPINE_RADIUS = [0.13, 0.12, 0.09, 0.07, 0.06];
+// Brainstem and spinal cord, with the spine's natural curves; nerves leave it in each app's direction.
+const CORD_TOP = -0.30, CORD_LENGTH = 2.6, CORD_SAMPLES = 48;
+const NERVE_AZIMUTH = [160, 20, 205, -25, 130, 50, 230, -50, 115, 65, 245, -65];
 const CEREBRUM = [...HEMISPHERES, ...TEMPORAL];
 export const GALAXY_RADIUS = 1.9;
 
@@ -66,23 +67,44 @@ export function placeCluster(anchor, local, radius, rng) {
   return pts;
 }
 
-function spineCurve(t) {
-  const s = (1 - t) * (SPINE_PATH.length - 1);
-  const i = Math.max(0, Math.min(SPINE_PATH.length - 2, Math.floor(s)));
-  const f = s - i;
-  return [[0, 1, 2].map(a => SPINE_PATH[i][a] * (1 - f) + SPINE_PATH[i + 1][a] * f),
-    SPINE_RADIUS[i] * (1 - f) + SPINE_RADIUS[i + 1] * f];
+/** Centre and radius of the spinal cord at u (0 = top, under the brain; 1 = bottom). */
+export function cordAt(u) {
+  const y = CORD_TOP - CORD_LENGTH * u;
+  const z = -0.22 - 0.18 * u + 0.06 * Math.sin(3 * Math.PI * u);
+  const r = (0.13 - 0.06 * u) * Math.min(1, Math.max(0.35, (1 - u) / 0.08));
+  return [[0, y, z], r];
 }
 
-export function spinePoints(n, rng, jitter = 0.8, t = null) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const [p, rad] = spineCurve(t ? t[i] : rng.random());
-    const ang = rng.uniform(0, 2 * Math.PI), r = rad * Math.sqrt(rng.random()) * jitter;
-    out.push([p[0] + r * Math.cos(ang), p[1], p[2] + r * Math.sin(ang)]);
-  }
-  return out;
+/** The cord as a polyline from top to bottom: [x, y, z, radius] per sample. */
+export const cord = () => Array.from({ length: CORD_SAMPLES }, (_, i) => {
+  const [c, r] = cordAt(i / (CORD_SAMPLES - 1));
+  return [...c, r];
+});
+
+/** Where month m (0 = oldest) sits on the cord: the newest month just under the brain. */
+export const vertebraU = (m, months) => 1 - (0.03 + 0.85 * (m + 0.5) / Math.max(1, months));  // the first ring sits below the cerebellum
+
+/** One ring per month: [x, y, z, ring radius]. */
+export const vertebrae = months => Array.from({ length: months }, (_, m) => {
+  const [c, r] = cordAt(vertebraU(m, months));
+  return [...c, 1.7 * r];
+});
+
+/** The nerve leaving month m's vertebra for the app ranked `rank`: [root, bend, tip], level at first and
+ *  drooping outwards (more so lower down, like the nerves to the legs), longer when you wrote more. */
+export function nerve(m, months, rank, count, most) {
+  const u = vertebraU(m, months), [c, r] = cordAt(u);
+  const az = (NERVE_AZIMUTH[rank % NERVE_AZIMUTH.length] + 7 * Math.floor(rank / NERVE_AZIMUTH.length)
+    + 9 * Math.sin(2.3 * m + 1.7 * rank)) * Math.PI / 180;
+  const dx = Math.cos(az), dz = Math.sin(az), length = 0.18 + 0.72 * Math.sqrt(count / Math.max(1, most));
+  const root = [c[0] + dx * r, c[1], c[2] + dz * r];
+  return [root,
+    [root[0] + dx * 0.55 * length, root[1] - 0.05 * length, root[2] + dz * 0.55 * length],
+    [root[0] + dx * 0.95 * length, root[1] - (0.3 + 0.3 * u) * length, root[2] + dz * 0.95 * length]];
 }
+
+/** The point at s in [0, 1] along a nerve (a quadratic Bezier curve). */
+export const alongNerve = ([a, b, c], s) => [0, 1, 2].map(i => (1 - s) ** 2 * a[i] + 2 * (1 - s) * s * b[i] + s ** 2 * c[i]);
 
 const unit = rng => {
   const d = [rng.normal(), rng.normal(), rng.normal()], len = Math.hypot(...d) + 1e-9;
@@ -117,7 +139,6 @@ export function shell(n = 15000, seed = 3) {
     const p = [0, 1, 2].map(a => c[a] + d[a] * r[a] * folia);
     if (!insideCerebrum(...p)) parts.push(p);
   }
-  parts.push(...spinePoints(Math.floor(n * 0.06), rng, 1.0));
   return parts;
 }
 
