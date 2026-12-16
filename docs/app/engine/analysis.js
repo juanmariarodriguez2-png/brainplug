@@ -5,12 +5,16 @@
 import * as brain from './brain.js';
 import { STOP_WORDS } from './stopwords.js';
 
-export const VERSION = '0.5.1';
+export const VERSION = '0.6.0';
 const PALETTE = ['#4cc9f0', '#f72585', '#b8f35a', '#ffb703', '#9d4edd', '#2ec4b6', '#ff6b6b', '#ffd6a5', '#80ffdb',
   '#c77dff', '#f15bb5', '#00bbf9', '#fee440', '#a0c4ff', '#ff9f1c', '#06d6a0'];
 const KINDS = ['chat', 'note', 'message'];
 const SOURCE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', copilot: 'Copilot', perplexity: 'Perplexity', claudecode: 'Claude Code', codex: 'Codex',
-  obsidian: 'Obsidian', notion: 'Notion', notes: 'Notes', word: 'Word', pdf: 'PDF', gmail: 'Gmail', whatsapp: 'WhatsApp', memory: 'Memory', demo: 'Demo' };
+  obsidian: 'Obsidian', notion: 'Notion', notes: 'Notes', word: 'Word', pdf: 'PDF', gmail: 'Gmail', whatsapp: 'WhatsApp', memory: 'Memory', demo: 'Demo',
+  telegram: 'Telegram', discord: 'Discord', slack: 'Slack', evernote: 'Evernote', keep: 'Google Keep', dayone: 'Day One', kindle: 'Kindle',
+  roam: 'Roam', geminicli: 'Gemini CLI', lmstudio: 'LM Studio' };
+// A chat app's "title" is a person's or a group's name, which says nothing about the topic.
+const CHAT_APPS = new Set(['whatsapp', 'telegram', 'discord', 'slack']);
 const STOP = new Set(STOP_WORDS);
 const WORD = /[\p{L}\p{N}_]+/gu, LETTERS = /^\p{L}{2,}$/u;
 const round = (v, d) => { const f = 10 ** d; return Math.round(v * f) / f; };
@@ -24,9 +28,9 @@ const argsortDesc = (n, key) => Array.from({ length: n }, (_, i) => i).sort((a, 
 
 // ---------------------------------------------------------------- topics
 export function documents(items) {
-  // Titles and tags are strong hints, so they count twice. A WhatsApp "title" is a
+  // Titles and tags are strong hints, so they count twice. A chat app's "title" is a
   // person's name, which says nothing about the topic, so it is left out.
-  return items.map(i => (i.source === 'whatsapp' ? i.text.slice(0, 20000)
+  return items.map(i => (CHAT_APPS.has(i.source) ? i.text.slice(0, 20000)
     : `${i.title}. ${i.title}. ${i.tags.join(' ')} ${i.tags.join(' ')} ${i.text.slice(0, 20000)}`));
 }
 

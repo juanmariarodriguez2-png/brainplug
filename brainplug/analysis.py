@@ -28,8 +28,12 @@ SOURCE_NAMES = {
     "chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "copilot": "Copilot",
     "perplexity": "Perplexity", "obsidian": "Obsidian", "notion": "Notion", "notes": "Notes",
     "word": "Word", "pdf": "PDF", "gmail": "Gmail", "whatsapp": "WhatsApp", "memory": "Memory",
-    "demo": "Demo", "claudecode": "Claude Code", "codex": "Codex",
+    "demo": "Demo", "claudecode": "Claude Code", "codex": "Codex", "telegram": "Telegram", "discord": "Discord",
+    "slack": "Slack", "evernote": "Evernote", "keep": "Google Keep", "dayone": "Day One", "kindle": "Kindle",
+    "roam": "Roam", "geminicli": "Gemini CLI", "lmstudio": "LM Studio",
 }
+# A chat app's "title" is a person's or a group's name, which says nothing about the topic.
+CHAT_APPS = frozenset({"whatsapp", "telegram", "discord", "slack"})
 TOKEN_PATTERN = r"(?u)\b[^\W\d_][^\W\d_]+\b"
 
 
@@ -43,9 +47,9 @@ def _stamps(item: Item) -> list[datetime]:
 # --------------------------------------------------------------------------- #
 def documents(items: list[Item]) -> list[str]:
     # Titles and tags are strong hints, so they count twice. Only your own
-    # words are used: they say what *you* care about. A WhatsApp "title" is a
+    # words are used: they say what *you* care about. A chat app's "title" is a
     # person's name, which says nothing about the topic, so it is left out.
-    return [(f"{i.text[:20000]}" if i.source == "whatsapp" else
+    return [(f"{i.text[:20000]}" if i.source in CHAT_APPS else
              f"{i.title}. {i.title}. {' '.join(i.tags)} {' '.join(i.tags)} {i.text[:20000]}")
             for i in items]
 
@@ -79,9 +83,12 @@ def choose_k(Z: np.ndarray, seed: int = 0) -> int:
     lo, hi = 4, int(min(14, max(5, n // 12)))
     best_k, best_s = lo, -1.0
     for k in range(lo, hi + 1):
-        labels = KMeans(n_clusters=k, n_init=5, random_state=seed).fit_predict(Z)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # near-identical notes (a daily template) make k-means warn
+            labels = KMeans(n_clusters=k, n_init=5, random_state=seed).fit_predict(Z)
+        # notes so alike that no split exists: one group, as the JavaScript engine scores it
         s = silhouette_score(Z, labels, metric="cosine", sample_size=min(n, 2000),
-                             random_state=seed)
+                             random_state=seed) if len(np.unique(labels)) > 1 else 0.0
         s += 0.004 * k  # small bonus for more topics so the map isn't too coarse
         if s > best_s:
             best_k, best_s = k, s

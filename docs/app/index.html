@@ -137,6 +137,11 @@
           <span class="what"><span data-i="rGmail"></span><small data-i="waitTakeout"></small></span>
           <label><input id="requestedGmail" type="checkbox" data-request="gmail" aria-labelledby="requestedGmailLabel"><span id="requestedGmailLabel"><span data-i="requested"></span> · Gmail</span></label>
         </li>
+        <li>
+          <a class="name" href="https://discord.com/app" target="_blank" rel="noopener">Discord</a>
+          <span class="what"><span data-i="rDiscord"></span><small data-i="waitDiscord"></small></span>
+          <label><input id="requestedDiscord" type="checkbox" data-request="discord" aria-labelledby="requestedDiscordLabel"><span id="requestedDiscordLabel"><span data-i="requested"></span> · Discord</span></label>
+        </li>
       </ul>
       <div class="actions">
         <button class="btn ghost" id="remind" type="button" data-i="remind"></button>
@@ -154,6 +159,16 @@
         <li><span class="name">Notion</span><span class="what" data-i="eNotion"></span></li>
         <li><span class="name">Gmail</span><span class="what" data-i="eGmail"></span></li>
         <li><span class="name">WhatsApp</span><span class="what" data-i="eWhatsapp"></span></li>
+        <li><span class="name">Telegram</span><span class="what" data-i="eTelegram"></span></li>
+        <li><span class="name">Discord</span><span class="what" data-i="eDiscord"></span></li>
+        <li><span class="name">Slack</span><span class="what" data-i="eSlack"></span></li>
+        <li><span class="name">Evernote</span><span class="what" data-i="eEvernote"></span></li>
+        <li><span class="name">Google Keep</span><span class="what" data-i="eKeep"></span></li>
+        <li><span class="name">Day One</span><span class="what" data-i="eDayone"></span></li>
+        <li><span class="name">Kindle</span><span class="what" data-i="eKindle"></span></li>
+        <li><span class="name">Roam</span><span class="what" data-i="eRoam"></span></li>
+        <li><span class="name">Bear</span><span class="what" data-i="eBear"></span></li>
+        <li><span class="name" data-i="eLocalT"></span><span class="what" data-i="eLocal"></span></li>
         <li><span class="name" data-i="eDocsT"></span><span class="what" data-i="eDocs"></span></li>
         <li><span class="name" data-i="eLiveT"></span><span class="what" data-i="eLive"></span></li>
       </ul>
@@ -183,21 +198,23 @@ const TXT = {
     lead: 'Everything is worked out in this tab. Nothing you add is uploaded anywhere.',
     offline: 'The page has finished loading. To check for yourself, switch off your wifi before you add your files.',
     dropT: 'Drop files or folders here',
-    dropP: 'Use them exactly as each app gives them to you: the .zip from ChatGPT, Claude, Notion or Google Takeout, your Obsidian folder, a Gmail .mbox, WhatsApp chats, Word and PDF files.',
+    dropP: 'Use them exactly as each app gives them to you: the .zip from ChatGPT, Claude, Notion, Discord, Slack or Google Takeout, your Obsidian or Bear folder, a Gmail .mbox, WhatsApp and Telegram chats, Evernote, Day One and Roam exports, Kindle highlights, Word and PDF files.',
     pickFiles: 'Choose files', pickFolder: 'Choose a folder',
-    startNow: 'Start now with what you already have: an Obsidian vault or any notes folder, Word/PDF files you wrote, WhatsApp chats exported from your phone (instant), or the browser extension’s capture. No waiting needed.',
+    startNow: 'Start now with what you already have: an Obsidian vault or any notes folder, Word/PDF files you wrote, WhatsApp or Telegram chats (instant), your Kindle highlights, an Evernote, Bear or Day One export, or the browser extension’s capture. No waiting needed.',
     requestsTitle: 'Request your exports now', requested: 'Requested',
     rChatgpt: 'Data controls › Export data.',
     rClaude: 'Privacy › Export data.',
     rGemini: 'Deselect all › My Activity › Gemini Apps; choose JSON as the format, then create the export.',
     rGmail: 'Deselect all › Mail › select only the Sent label, then create the export.',
+    rDiscord: 'User Settings › Data & Privacy › Request all of my Data.',
     waitEmail: 'Email usually arrives in minutes to hours; it can take longer.',
+    waitDiscord: 'Discord says it can take up to 30 days.',
     waitTakeout: 'Email usually arrives in hours to days.',
     remind: 'Remind me', remindHint: 'Download a calendar event for tomorrow at 10:00, your local time.',
     reminderTitle: 'Brainplug: drop your exports', reminderDescription: 'Drop your exports here:',
     extText: n => `The Brainplug extension has ${n} messages saved in this browser.`, extAdd: 'Add them', extName: 'Live capture (extension)',
     optsT: 'Options', oTitle: 'Title', oLang: 'Language of the result', oMe: 'Who you are',
-    oMeHint: 'Your email (for Gmail) and your name as it appears in WhatsApp, separated by commas. Leave it empty and Brainplug works it out when it can.',
+    oMeHint: 'Your email (for Gmail and Slack) and your name as it appears in WhatsApp or Telegram, separated by commas. Leave it empty and Brainplug works it out when it can.',
     oTopics: 'Topics', auto: 'Automatic',
     oPrivate: 'Private mode: leave titles and text out, so the result is safe to share.',
     oPdf: 'Also read the PDFs inside folders. They are skipped by default because they are usually other people’s writing.',
@@ -205,9 +222,11 @@ const TXT = {
     files: n => `${n} files`, remove: 'Remove',
     stage: { file: 'Reading', words: 'Counting words', directions: 'Working out what you write about', topics: 'Grouping into topics', connections: 'Looking for connections', layout: 'Drawing the brain', render: 'Putting the page together' },
     errNeed: 'There is not enough to draw yet: at least 3 chats, notes, documents or message days are needed. Add more files.',
-    errJson: 'That JSON file is not an export Brainplug knows. Use conversations.json (ChatGPT or Claude), MyActivity.json (Gemini) or the extension’s capture file.',
+    errJson: 'That JSON file is not an export Brainplug knows. Use the export from ChatGPT, Claude, Gemini, Telegram, Discord, Slack, Google Keep, Day One or Roam, or the extension’s capture file.',
     errAny: m => `That did not work: ${m}`,
     noteWa: who => `WhatsApp chats were skipped because it is not clear which sender is you. Type your name under Options › Who you are (seen in the chats: ${who}).`,
+    noteTg: who => `Telegram chats were skipped because it is not clear which sender is you. Type your name under Options › Who you are (seen in the chats: ${who}).`,
+    noteSlack: 'The Slack channels were skipped: a Slack export holds everyone’s messages. Type your Slack email, or your name as it shows in Slack, under Options › Who you are.',
     notePdf: name => `The PDF ${name} could not be read.`,
     back: 'Back', download: 'Download the HTML', resNote: 'The file works offline. It contains your text unless you used private mode.',
     resDemo: 'This is an example with invented data.',
@@ -219,6 +238,16 @@ const TXT = {
     eNotion: 'Settings › Export all workspace content › Markdown & CSV. <small>The export has no creation dates unless a page has a date property; the Python version can read them through the Notion API.</small>',
     eGmail: 'takeout.google.com › Mail only › the “Sent” label. Unzip it and drop the .mbox. <small>Only what you typed is kept: no quoted replies, no signatures.</small>',
     eWhatsapp: 'Open a chat › More › Export chat › Without media. Drop the .txt or the .zip. <small>Only your own messages are kept.</small>',
+    eTelegram: 'Telegram Desktop › Settings › Advanced › Export Telegram data, as machine-readable JSON. Drop the folder. <small>Only your own messages are kept.</small>',
+    eDiscord: 'User Settings › Data & Privacy › Request all of my Data. Drop the package.zip as it is. <small>It holds only the messages you sent.</small>',
+    eSlack: 'A workspace owner or admin exports it from the workspace settings (Import/Export Data). Drop the .zip and type your Slack email under Who you are. <small>Only your own messages are kept.</small>',
+    eEvernote: 'Export a notebook or your notes as ENEX (.enex) and drop the file. <small>Web pages you clipped are left out.</small>',
+    eKeep: 'takeout.google.com › Keep only. Drop the .zip as it is.',
+    eDayone: 'Settings › Import/Export › export as JSON. Drop the .zip.',
+    eKindle: 'Connect the Kindle by USB and drop documents/My Clippings.txt. <small>Highlights are the book’s words; your notes are yours.</small>',
+    eRoam: '… › Export All › JSON. Drop the .zip.',
+    eBear: 'File › Export Notes, as Markdown or TextBundle. Drop the folder.',
+    eLocalT: 'Gemini CLI, LM Studio', eLocal: 'Drop the folder ~/.gemini/tmp or ~/.lmstudio/conversations. <small>The Python version reads them on its own with --sessions.</small>',
     eDocsT: 'Word and PDF', eDocs: 'Drop .docx and .pdf files. <small>These are read whole, so add the ones you wrote.</small>',
     eLiveT: 'Live capture', eLive: 'The browser extension saves what you type into ChatGPT, Claude and Gemini as you go. <small>It appears here on its own when the extension is installed.</small>',
     foot: 'Brainplug is open source (MIT). No account, no server, no tracking.', footCode: 'Read the code',
@@ -229,21 +258,23 @@ const TXT = {
     lead: 'Todo se calcula en esta pestaña. Nada de lo que añadas se sube a ningún sitio.',
     offline: 'La página ha terminado de cargar. Si quieres comprobarlo, desconecta el wifi antes de añadir tus archivos.',
     dropT: 'Suelta aquí archivos o carpetas',
-    dropP: 'Sirven tal cual te los da cada app: el .zip de ChatGPT, Claude, Notion o Google Takeout, tu carpeta de Obsidian, un .mbox de Gmail, chats de WhatsApp, archivos Word y PDF.',
+    dropP: 'Sirven tal cual te los da cada app: el .zip de ChatGPT, Claude, Notion, Discord, Slack o Google Takeout, tu carpeta de Obsidian o de Bear, un .mbox de Gmail, chats de WhatsApp y Telegram, exportaciones de Evernote, Day One y Roam, subrayados del Kindle, archivos Word y PDF.',
     pickFiles: 'Elegir archivos', pickFolder: 'Elegir una carpeta',
-    startNow: 'Empieza ya con lo que tienes: tu bóveda de Obsidian o cualquier carpeta de notas, archivos Word/PDF que hayas escrito, chats de WhatsApp exportados desde el móvil (al instante) o la captura de la extensión del navegador. Sin esperas.',
+    startNow: 'Empieza ya con lo que tienes: tu bóveda de Obsidian o cualquier carpeta de notas, archivos Word/PDF que hayas escrito, chats de WhatsApp o Telegram (al instante), tus subrayados del Kindle, una exportación de Evernote, Bear o Day One, o la captura de la extensión del navegador. Sin esperas.',
     requestsTitle: 'Solicita ya tus exportaciones', requested: 'Solicitada',
     rChatgpt: 'Controles de datos › Exportar datos.',
     rClaude: 'Privacidad › Exportar datos.',
     rGemini: 'Desmarcar todo › Mi actividad › Aplicaciones de Gemini; elige JSON como formato y crea la exportación.',
     rGmail: 'Desmarcar todo › Correo › selecciona solo la etiqueta Enviados y crea la exportación.',
+    rDiscord: 'Ajustes de usuario › Datos y privacidad › Solicitar todos mis datos.',
     waitEmail: 'El correo suele llegar en unos minutos o unas horas; puede tardar más.',
+    waitDiscord: 'Discord avisa de que puede tardar hasta 30 días.',
     waitTakeout: 'El correo suele tardar entre unas horas y varios días.',
     remind: 'Recordármelo', remindHint: 'Descarga un evento de calendario para mañana a las 10:00, en tu hora local.',
     reminderTitle: 'Brainplug: añade tus exportaciones', reminderDescription: 'Añade aquí tus exportaciones:',
     extText: n => `La extensión de Brainplug tiene ${n} mensajes guardados en este navegador.`, extAdd: 'Añadirlos', extName: 'Captura en vivo (extensión)',
     optsT: 'Opciones', oTitle: 'Título', oLang: 'Idioma del resultado', oMe: 'Quién eres',
-    oMeHint: 'Tu correo (para Gmail) y tu nombre tal como sale en WhatsApp, separados por comas. Si lo dejas vacío, Brainplug lo deduce cuando puede.',
+    oMeHint: 'Tu correo (para Gmail y Slack) y tu nombre tal como sale en WhatsApp o Telegram, separados por comas. Si lo dejas vacío, Brainplug lo deduce cuando puede.',
     oTopics: 'Temas', auto: 'Automático',
     oPrivate: 'Modo privado: deja fuera los títulos y el texto, para poder compartir el resultado.',
     oPdf: 'Leer también los PDF que haya dentro de las carpetas. Por defecto se saltan, porque suelen ser textos de otras personas.',
@@ -251,9 +282,11 @@ const TXT = {
     files: n => `${n} archivos`, remove: 'Quitar',
     stage: { file: 'Leyendo', words: 'Contando palabras', directions: 'Viendo de qué escribes', topics: 'Agrupando por temas', connections: 'Buscando conexiones', layout: 'Dibujando el cerebro', render: 'Montando la página' },
     errNeed: 'Todavía no hay suficiente para dibujar: hacen falta al menos 3 chats, notas, documentos o días de mensajes. Añade más archivos.',
-    errJson: 'Ese JSON no es una exportación que Brainplug conozca. Usa conversations.json (ChatGPT o Claude), MyActivity.json (Gemini) o el archivo de captura de la extensión.',
+    errJson: 'Ese JSON no es una exportación que Brainplug conozca. Usa la exportación de ChatGPT, Claude, Gemini, Telegram, Discord, Slack, Google Keep, Day One o Roam, o el archivo de captura de la extensión.',
     errAny: m => `No ha funcionado: ${m}`,
     noteWa: who => `Los chats de WhatsApp se han saltado porque no está claro qué remitente eres tú. Escribe tu nombre en Opciones › Quién eres (en los chats aparecen: ${who}).`,
+    noteTg: who => `Los chats de Telegram se han saltado porque no está claro qué remitente eres tú. Escribe tu nombre en Opciones › Quién eres (en los chats aparecen: ${who}).`,
+    noteSlack: 'Los canales de Slack se han saltado: una exportación de Slack trae los mensajes de todos. Escribe tu correo de Slack, o tu nombre tal como sale en Slack, en Opciones › Quién eres.',
     notePdf: name => `No se ha podido leer el PDF ${name}.`,
     back: 'Volver', download: 'Descargar el HTML', resNote: 'El archivo funciona sin conexión. Contiene tu texto, salvo que uses el modo privado.',
     resDemo: 'Esto es un ejemplo con datos inventados.',
@@ -265,6 +298,16 @@ const TXT = {
     eNotion: 'Ajustes › Exportar todo el contenido › Markdown y CSV. <small>La exportación no trae la fecha de creación salvo que la página tenga una propiedad de fecha; la versión en Python puede leerla con la API de Notion.</small>',
     eGmail: 'takeout.google.com › solo Correo › etiqueta «Enviados». Descomprime y suelta el .mbox. <small>Solo se guarda lo que tú tecleaste: sin respuestas citadas ni firmas.</small>',
     eWhatsapp: 'Abre un chat › Más › Exportar chat › Sin archivos. Suelta el .txt o el .zip. <small>Solo se guardan tus propios mensajes.</small>',
+    eTelegram: 'Telegram Desktop › Ajustes › Avanzado › Exportar datos de Telegram, en formato JSON legible por máquinas. Suelta la carpeta. <small>Solo se guardan tus propios mensajes.</small>',
+    eDiscord: 'Ajustes de usuario › Datos y privacidad › Solicitar todos mis datos. Suelta el package.zip tal cual. <small>Solo trae los mensajes que enviaste tú.</small>',
+    eSlack: 'La exporta quien administra el espacio de trabajo, desde sus ajustes (Importar/Exportar datos). Suelta el .zip y escribe tu correo de Slack en Quién eres. <small>Solo se guardan tus propios mensajes.</small>',
+    eEvernote: 'Exporta una libreta o tus notas como ENEX (.enex) y suelta el archivo. <small>Las páginas web recortadas se dejan fuera.</small>',
+    eKeep: 'takeout.google.com › solo Keep. Suelta el .zip tal cual.',
+    eDayone: 'Ajustes › Importar/Exportar › exportar como JSON. Suelta el .zip.',
+    eKindle: 'Conecta el Kindle por USB y suelta documents/My Clippings.txt. <small>Los subrayados son palabras del libro; tus notas son tuyas.</small>',
+    eRoam: '… › Export All › JSON. Suelta el .zip.',
+    eBear: 'Archivo › Exportar notas, como Markdown o TextBundle. Suelta la carpeta.',
+    eLocalT: 'Gemini CLI, LM Studio', eLocal: 'Suelta la carpeta ~/.gemini/tmp o ~/.lmstudio/conversations. <small>La versión en Python las lee sola con --sessions.</small>',
     eDocsT: 'Word y PDF', eDocs: 'Suelta archivos .docx y .pdf. <small>Estos se leen enteros, así que añade los que hayas escrito tú.</small>',
     eLiveT: 'Captura en vivo', eLive: 'La extensión del navegador guarda lo que escribes en ChatGPT, Claude y Gemini mientras lo usas. <small>Aparece aquí sola cuando la extensión está instalada.</small>',
     foot: 'Brainplug es código abierto (MIT). Sin cuenta, sin servidor, sin rastreo.', footCode: 'Leer el código',
@@ -329,7 +372,7 @@ $('remind').onclick = () => {
 };
 
 // ---------------------------------------------------------------- inputs
-const WANTED = /\.(md|markdown|txt|json|jsonl|html|mbox|zip|docx|pdf)$/i;
+const WANTED = /\.(md|markdown|txt|json|jsonl|html|mbox|zip|docx|pdf|csv|enex|textpack)$/i;
 const size = n => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
 
 function addGroup(name, inputs) {
@@ -484,8 +527,10 @@ function explain(message) {
 function showNotes(notes) {
   const lines = notes.map(n => {
     const wa = /^WhatsApp:.*\(seen: (.*)\)\.$/.exec(n);
+    const tg = /^Telegram: unsure:.*\(seen: (.*)\)\.$/.exec(n);
     const pdf = /^PDF: could not read (.*) \(/.exec(n);
-    return wa ? T.noteWa(esc(wa[1])) : pdf ? T.notePdf(esc(pdf[1])) : esc(n);
+    if (/^Slack: an export holds everyone/.test(n)) return T.noteSlack;
+    return wa ? T.noteWa(esc(wa[1])) : tg ? T.noteTg(esc(tg[1])) : pdf ? T.notePdf(esc(pdf[1])) : esc(n);
   });
   status(lines.length ? `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>` : '');
 }

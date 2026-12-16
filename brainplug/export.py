@@ -7,7 +7,8 @@ Creates a ``Brainplug/`` folder with:
 * ``Items/<source>/…md``   one note per chat or email, with what you wrote
                            and ``[[links]]`` to related items
 
-Notes that already live in your vault are linked by name, never copied.
+Notes that already live in your vault are linked by name, never copied, and
+items marked private are left out.
 """
 
 from __future__ import annotations
@@ -39,6 +40,8 @@ def export_vault(items: list[Item], payload: dict, out_dir: str | Path) -> int:
     names: dict[int, str] = {}
     own: set[int] = set()  # items we write a note for
     for i, item in enumerate(items):
+        if item.private:  # marked private: never copied anywhere, nor listed
+            continue
         if item.source in ("obsidian", "notes"):
             names[i] = safe_name(item.title)  # already a note in the vault
             continue
@@ -68,8 +71,9 @@ def export_vault(items: list[Item], payload: dict, out_dir: str | Path) -> int:
             "---", "", f"# {item.title}", "", f"Topic: [[{safe_name(topic['name'])}]]", "",
             "## What I wrote", "", text, "",
         ]
-        if related[i]:
-            lines += ["## Related", ""] + [f"- [[{names[j]}]]" for j in related[i][:8]] + [""]
+        shown = [j for j in related[i] if j in names][:8]
+        if shown:
+            lines += ["## Related", ""] + [f"- [[{names[j]}]]" for j in shown] + [""]
         (folder / f"{names[i]}.md").write_text("\n".join(lines), encoding="utf-8")
         written += 1
 
@@ -77,7 +81,7 @@ def export_vault(items: list[Item], payload: dict, out_dir: str | Path) -> int:
     for topic in topics:
         by_month: dict[str, list[int]] = defaultdict(list)
         for i, m in enumerate(meta):
-            if m["k"] == topic["id"]:
+            if m["k"] == topic["id"] and i in names:
                 by_month["No date" if m["u"] else m["d"][:7]].append(i)
         lines = ["---", "type: topic", f"items: {topic['count']}", "tags: [brainplug]", "---", "",
                  f"# {topic['name']}", "", f"Key terms: {', '.join(topic['terms'])}", ""]
@@ -124,19 +128,24 @@ def export_dataset(items: list[Item], payload: dict, out: str | Path) -> int:
     """Write your own words as a JSON Lines file you could hand to a researcher.
 
     One line per item: month, source, kind, topic, word count and the redacted
-    text. Titles, exact dates and ids are left out. This is **best-effort
-    redaction, not anonymisation**: read the file before you share it.
+    text. Titles, exact dates and ids are left out, and so are notes marked
+    private. This is **best-effort redaction, not anonymisation**: read the
+    file before you share it.
     """
     import json
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     topics, meta = payload["topics"], payload["items"]
+    n = 0
     with open(out, "w", encoding="utf-8") as fh:
         for i, item in enumerate(items):
+            if item.private:
+                continue
+            n += 1
             fh.write(json.dumps({
-                "n": i + 1, "month": meta[i]["d"][:7] if not meta[i]["u"] else None,
+                "n": n, "month": meta[i]["d"][:7] if not meta[i]["u"] else None,
                 "source": item.source, "kind": item.kind, "topic": topics[meta[i]["k"]]["name"],
                 "words": item.words, "text": redact(item.text[:MAX_TEXT * 4]),
             }, ensure_ascii=False) + "\n")
-    return len(items)
+    return n

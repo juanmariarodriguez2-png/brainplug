@@ -21,7 +21,13 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(name, str(value))
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("BRAINPLUG_OFFLINE", "1")  # doctor does not ask PyPI for the latest version
     return h
+
+
+def entry_for(vault, client):
+    return {"command": os.path.abspath("/opt/tools/brainplug"),
+            "args": ["mcp", "--brain", str(vault.resolve()), "--client", client]}
 
 
 def fake_which(found):
@@ -42,16 +48,15 @@ def test_connect_adds_brainplug_to_every_assistant_found(home, tmp_path, monkeyp
     assert main(["connect", str(vault)]) == 0
     desktop = json.loads((claude / "claude_desktop_config.json").read_text())
     assert desktop["theme"] == "dark" and desktop["mcpServers"]["other"] == {"command": "x"}  # nothing else changes
-    entry = desktop["mcpServers"]["brainplug"]
-    assert entry == {"command": os.path.abspath("/opt/tools/brainplug"), "args": ["mcp", "--brain", str(vault.resolve())]}
+    assert desktop["mcpServers"]["brainplug"] == entry_for(vault, "Claude Desktop")  # each says who it is, for the log
     assert len(list(claude.glob("claude_desktop_config.json.*.bak"))) == 1  # a backup of what was there
-    assert json.loads((home / ".cursor" / "mcp.json").read_text())["mcpServers"]["brainplug"] == entry
-    assert json.loads((home / ".gemini" / "settings.json").read_text())["mcpServers"]["brainplug"] == entry
+    assert json.loads((home / ".cursor" / "mcp.json").read_text())["mcpServers"]["brainplug"] == entry_for(vault, "Cursor")
+    assert json.loads((home / ".gemini" / "settings.json").read_text())["mcpServers"]["brainplug"] == entry_for(vault, "Gemini CLI")
     toml = (home / ".codex" / "config.toml").read_text()
     assert "[mcp_servers.brainplug]" in toml and 'model = "o4"' in toml and "[mcp_servers.other]" in toml
     if sys.version_info >= (3, 11):
         import tomllib
-        assert tomllib.loads(toml)["mcp_servers"]["brainplug"] == entry
+        assert tomllib.loads(toml)["mcp_servers"]["brainplug"] == entry_for(vault, "Codex")
     out = capsys.readouterr().out
     assert "Restart the assistants" in out and "What do you know about me?" in out and "Windsurf" not in out
     assert "Claude Desktop keeps running when you close its window" in out and "claude.ai in a browser" in out
@@ -108,6 +113,7 @@ def test_doctor_checks_everything_end_to_end(home, tmp_path, monkeypatch, capsys
     out = capsys.readouterr().out
     assert "the server starts and answers" in out and "All good." in out and "✗" not in out
     assert "your brain: 21 items" in out  # it waits for the files to be read, then says how much is there
+    assert "No assistant has used your brain in the last 7 days." in out  # its own check is not noted
     (home / ".cursor" / "mcp.json").write_text('{"mcpServers": {"brainplug": {"command": "/no/such/brainplug", "args": []}}}')
     assert main(["doctor", str(vault)]) == 1
     assert "brainplug connect" in capsys.readouterr().out
@@ -136,6 +142,40 @@ def test_connect_finds_claude_desktop_installed_as_a_windows_package(home, tmp_p
     vault.mkdir()
     assert main(["connect", str(vault)]) == 0
     config = package / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json"
-    assert json.loads(config.read_text())["mcpServers"]["brainplug"]["args"] == ["mcp", "--brain", str(vault.resolve())]
+    assert json.loads(config.read_text())["mcpServers"]["brainplug"] == entry_for(vault, "Claude Desktop")
     assert not bc._app_config("Claude").exists()  # the copy this app does not read is not created
     assert "Claude Desktop" in capsys.readouterr().out
+
+
+def test_doctor_says_when_a_newer_brainplug_is_out(home, monkeypatch):
+    class Answer:
+        def __init__(self, version):
+            self.body = json.dumps({"info": {"version": version}}).encode()
+
+        def read(self, *a):
+            return self.body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    import urllib.request
+    asked = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: asked.append(url) or Answer("99.0.0"))
+    assert bc.newer_version() == ""  # BRAINPLUG_OFFLINE: not even asked
+    assert not asked
+    monkeypatch.delenv("BRAINPLUG_OFFLINE")
+    assert bc.newer_version() == "99.0.0" and asked == ["https://pypi.org/pypi/brainplug/json"]
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: Answer(bc.__version__))
+    assert bc.newer_version() == ""  # up to date
+
+    def offline(url, timeout):
+        raise OSError("no network")
+    monkeypatch.setattr(urllib.request, "urlopen", offline)
+    assert bc.newer_version() == ""  # no network is not a problem to report
+    said = []
+    monkeypatch.setattr(bc, "newer_version", lambda: "99.0.0")
+    bc.doctor(home / "nowhere", say=said.append)
+    assert any("Brainplug 99.0.0 is out" in line and "uv tool upgrade brainplug" in line for line in said)

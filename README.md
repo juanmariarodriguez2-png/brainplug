@@ -36,8 +36,9 @@ On macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 
 `brainplug brain ~/Documents/MyVault --draft-about` writes a first draft of your "About me"
 note from what you have written, while it is still empty.
-Add `--sessions` to `connect` to include what you typed to Claude Code and Codex, and put
-export files after the vault to include what you wrote before (`… MyVault chatgpt-export.zip`).
+Add `--sessions` to `connect` to include what you typed to Claude Code, Codex, Gemini CLI and
+LM Studio, and put export files after the vault to include what you wrote before
+(`… MyVault chatgpt-export.zip`).
 
 `connect` finds the assistants installed on this computer (Claude Desktop, Claude Code, Codex,
 Cursor, Windsurf, Gemini CLI, VS Code, LM Studio), adds one `brainplug` entry to each one's
@@ -53,11 +54,11 @@ lists `brainplug` once it is running.
 | Tool | What the assistant does with it |
 |---|---|
 | `context` | Gets a short briefing at the start of a conversation: your "About me" note, what you asked assistants to keep in mind, what you are writing about lately. A few hundred words instead of a pasted prompt. |
-| `recall` | Looks something up across your notes, past chats, mail and memories, and gets excerpts rather than whole files. With `order="oldest"` it finds when you first raised something. |
+| `recall` | Looks something up across your notes, past chats, mail and memories, and gets excerpts rather than whole files. With `order="oldest"` it finds when you first raised something; with `since` and `until` (`2024`, `2024-03` or `2024-03-15`) it looks only within that period. |
 | `remember` | Saves a decision, a preference or a fact as a note in `Brainplug/Memory`. The next assistant, in any app, finds it. With `replaces`, it corrects an older memory and keeps the old one archived. |
 | `read`, `topic`, `timeline`, `review`, `overview` | Reads one item, follows a topic through time, sees what is growing or forgotten. |
 | `forget` | Archives a memory when you ask. The note stays in your vault. |
-| `exclude` | Leaves an item ("that chat isn't mine") or a whole app out of the brain, listed in `Brainplug/Excluded.md`, where deleting the line brings it back. |
+| `exclude` | Leaves out of the brain an item ("that chat isn't mine"), a whole app, a folder of your vault, or everything that mentions a word or a name. Folders and words keep new items out too. Each rule is a line in `Brainplug/Excluded.md`, where deleting it brings everything back. |
 | `name_topic` | Gives a topic a clearer name you agreed to ("Econometrics" instead of "regression · heteroskedasticity"), saved in `Brainplug/Topic names.md` and used by the map too. |
 
 It is a [Model Context Protocol](https://modelcontextprotocol.io) server that runs on your
@@ -72,11 +73,14 @@ can run them without asking each time.
 | "What do you know about me?" | `context`: your About me note, standing preferences, what you are writing about lately. |
 | "When did I first write about kelp forests?" | `recall` oldest first: the earliest items, with their dates and codes. |
 | "What was I working on last spring?" | `timeline` for those months, by topic. |
+| "What did I write about the move in March 2024?" | `recall` with `since` and `until`: only that month. |
 | "What have I been neglecting?" | `review`: topics rising, fading and dormant. |
 | "Open #k3f9a2." | `read`: your words in that item, and what it connects to in your other apps. |
 | "Remember that I prefer short answers in Spanish." | `remember`: a note in your vault; as a standing preference it waits for your approval. |
 | "My deadline moved to July." | `remember` with `replaces`: the old memory is archived, linked to the new one. |
 | "That conversation isn't mine." | `exclude`: it leaves the brain; the export it came from is untouched. |
+| "Keep my Journal/Health folder out of this." | `exclude` with a folder: those notes, and new ones there, stay out. |
+| "Leave out anything that mentions Laura." | `exclude` with a word: every item that mentions it, now and later. |
 | "Forget what you saved about the old flat." | `forget`: the memory is archived, never deleted. |
 | "Give my topics better names." | It suggests names from each topic's words; `name_topic` saves the ones you agree to. |
 
@@ -91,6 +95,16 @@ How it behaves:
   `pinned: pending` and used only after you approve it: `brainplug brain ~/Documents/MyVault
   --review`, or change `pending` to `true` in the note. This way a web page that tricks one
   assistant cannot plant instructions for all of them.
+- **Private notes stay yours.** A note with `private: true` in its frontmatter, or the tag
+  `#private` (`#privado` works too), is in your own map but never given to an assistant, and
+  never copied into `--vault` notes or a `--dataset`. That includes a memory saved with that tag.
+- **You can see what each assistant read.** Every call is noted on this computer only: which
+  assistant, which tool, what it asked, and the codes and titles of the items it was shown,
+  never their text. `brainplug log ~/Documents/MyVault` lists it, `brainplug doctor` sums up
+  the last 7 days, `brainplug log --clear` deletes it, and `brainplug mcp --no-log` (or
+  `BRAINPLUG_NO_LOG=1`) turns it off. `connect` names each assistant so the log can tell them apart.
+- **Keys are masked.** API keys, tokens and private keys pasted into any note, chat or message
+  become `[secret]` as your files are read, before anything else sees them.
 - **Items have codes that do not change**, such as `#k3f9a2`, so an assistant that found
   something can still open it after your files change.
 - **It answers at once.** Your files are read in the background, and the index is kept in this
@@ -118,16 +132,26 @@ How it behaves:
 | **Notion** | "Markdown & CSV" export `.zip`, or the Notion API | Pages, tags, links between pages |
 | **Gmail** | Google Takeout `.mbox` | Only mail **you sent**, without quoted replies or signatures |
 | **WhatsApp** | Exported chats (`.txt` or `.zip`) | Only the messages **you sent**, one item per chat and day |
+| **Telegram** | Telegram Desktop › Settings › Advanced › Export Telegram data, as JSON (`result.json`) | Only the messages **you sent**, one item per chat and day |
+| **Discord** | Your data package (User Settings › Data & Privacy › Request all of my Data), `package.zip` | Your messages (the package holds only those), one item per channel and day |
+| **Slack** | A workspace export `.zip` (owners and admins: Import/Export Data) | Only the messages **you sent**, one item per channel and day; pass `--me` with your Slack email |
+| **Evernote** | `.enex` export of a notebook or of your notes | Each note's text, tags and dates; web clips are left out |
+| **Google Keep** | Google Takeout › Keep | Each note and list, with its labels |
+| **Day One** | JSON export (`.zip`) | Each entry, with its tags and date |
+| **Kindle** | `documents/My Clippings.txt` on the Kindle | Your highlights and notes, one item per book and day |
+| **Roam** | Export All › JSON | Each page with its blocks; daily pages keep their date |
+| **Bear, Ulysses** | Markdown or TextBundle (`.textbundle`, `.textpack`) | Each note, named after its bundle |
 | **Word, PDF** | `.docx` and `.pdf` files | The text of each document |
 | **Any notes** | A folder of `.md` / `.txt` files | The text of each file |
 | **Live capture** | The browser extension in `extension/` | What you type into ChatGPT, Claude, Gemini, Copilot, Perplexity |
-| **Claude Code, Codex** | `--sessions` (reads `~/.claude/projects` and `~/.codex/sessions`) | What **you typed** in each session: never the agent's replies or tool output; pasted keys are masked |
+| **Claude Code, Codex, Gemini CLI, LM Studio** | `--sessions` (reads `~/.claude/projects`, `~/.codex/sessions`, `~/.gemini/tmp` and `~/.lmstudio/conversations`) | What **you typed** in each session: never the agent's replies or tool output; pasted keys are masked |
 | **AI memory** | `Brainplug/Memory` in your vault | What your assistants were asked to remember |
 
 Only **your own words** go in. The AI's answers and other people's mail and messages are left
 out, so the map shows what you care about and not what you were told. Word and PDF files are
-the exception: they are read whole, so add the ones you wrote. PDFs found *inside* a folder
-are skipped unless you ask for them (`--pdf`).
+the exception: they are read whole, so add the ones you wrote; Kindle highlights are the
+book's words that you chose to keep. PDFs found *inside* a folder are skipped unless you ask
+for them (`--pdf`).
 
 ## What you get
 
@@ -174,10 +198,10 @@ brainplug build chatgpt-export.zip claude-export.zip takeout.zip ~/Documents/MyV
 | Option | What it does |
 |---|---|
 | `-o, --out` | Output file (default `brainplug.html`) |
-| `--me EMAIL_OR_NAME` | Who you are: your email (Gmail) or your name as shown in WhatsApp. Repeatable; usually detected |
+| `--me EMAIL_OR_NAME` | Who you are: your email (Gmail, Slack) or your name as shown in WhatsApp or Telegram. Repeatable; usually detected |
 | `--pdf` | Also read the PDFs found inside folders and ZIPs |
 | `--notion` | Also read Notion through its API (see below) |
-| `--sessions` | Also read what you typed to Claude Code and Codex on this computer |
+| `--sessions` | Also read what you typed to Claude Code, Codex, Gemini CLI and LM Studio on this computer |
 | `--topics N` | Force the number of topics (default: chosen automatically) |
 | `--rename N=NAME` | Rename topic N (repeatable) |
 | `--private` | Leave titles and text out of the file, so it is safe to share |
@@ -225,6 +249,14 @@ Drive, Dropbox, Obsidian Sync. Brainplug has no servers of its own.
   told from the file name. `03/04` is read day-first unless the file shows otherwise.
 - **Obsidian.** Dates come from frontmatter (`created`, `date`), then from daily-note file
   names (`2025-03-05.md`), then from the file itself.
+- **Telegram.** A full export says which account is yours, so only your messages are kept.
+  A chat exported on its own does not: in a one-to-one chat you are the sender who is not the
+  other person, with two or more chats you are the sender who is in all of them, and for a
+  group on its own, pass `--me "Your Name"`.
+- **Discord.** The data package holds only what you sent; channel and server names come from
+  the package itself. It can take Discord up to 30 days to send it.
+- **Slack.** An export holds everyone's messages, so pass `--me` with your Slack email (or your
+  name as it shows in Slack); without it, Slack channels are skipped and Brainplug says so.
 
 ## Privacy
 
@@ -235,6 +267,19 @@ Drive, Dropbox, Obsidian Sync. Brainplug has no servers of its own.
   `%LOCALAPPDATA%\brainplug` or `~/.cache/brainplug`); delete it any time, or use `--no-cache`.
   `--sessions` reads the coding agents' logs where they are, keeping only what you typed.
   See the full [privacy policy](https://brainplug.app/privacy.html).
+- **Private notes** (`private: true` or `#private`) are in your own map only: the memory
+  server never gives them to an assistant, and `--vault` and `--dataset` leave them out.
+- **What you leave out stays out.** `Brainplug/Excluded.md` lists items, apps, folders and
+  words to leave out of everything: the map, search and what assistants read. Your assistants
+  add lines there when you ask (`exclude`); you can add or delete them yourself.
+- **The access log** (`access.jsonl`, in the same cache folder, readable only by you) notes
+  which assistant used which tool and which items it was shown, never their text.
+  `brainplug log` shows it; `--clear` deletes it; `--no-log` turns it off.
+- **Keys and tokens** pasted anywhere are masked as `[secret]` as your files are read.
+- **One request to the internet, and only from `brainplug doctor`:** it asks pypi.org for the
+  latest version number, to tell you when an update is out. Nothing about you is sent; set
+  `BRAINPLUG_OFFLINE=1` to skip it. The memory server and everything else never go online
+  (except `--notion`, which talks to api.notion.com when you ask for it).
 - **`--private`** keeps every title, excerpt and keyword out of the file. Topic names are
   still shown: check them and use `--rename` if one gives away too much.
 - **`--dataset`** writes your own words as JSON Lines with emails, links, phone numbers,
@@ -281,8 +326,9 @@ brainplug/            the Python package
 ├── brain.py           brain and galaxy geometry
 ├── pipeline.py        files → HTML in one call
 ├── sync.py            brainplug.json and --watch
-├── memory.py          the notes assistants save (Brainplug/Memory, About me.md)
+├── memory.py          the notes assistants save (Brainplug/Memory, About me.md, Excluded.md)
 ├── agent.py           the MCP server: context, recall, remember…
+├── access.py          the access log: what each assistant read (brainplug log)
 ├── connect.py         brainplug connect and brainplug doctor
 ├── export.py          Obsidian notes and the redacted dataset
 ├── app.py             local drag-and-drop app
@@ -313,6 +359,9 @@ Everything above is exercised by the tests, but with **invented data written in 
 real export format**, not with years of anyone's real exports. In particular:
 
 - Gemini prompt prefixes are known for English and guessed for Spanish.
+- Telegram, Discord, Slack, Evernote, Google Keep, Day One, Kindle, Roam, TextBundle,
+  Gemini CLI and LM Studio are read from files written in their documented formats, not
+  yet from real exports.
 - The extension is tested in Chrome against stand-in pages served on the real addresses,
   not against the live sites.
 - The Notion API reader is tested against a local stand-in for the API.

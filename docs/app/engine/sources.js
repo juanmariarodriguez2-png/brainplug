@@ -68,6 +68,12 @@ function realDate(value) {
 }
 const fromEpoch = v => (typeof v === 'number' && v > 0 && Number.isFinite(v) ? v * 1000
   : (typeof v === 'string' && +v > 0 ? +v * 1000 : null));
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** The first n characters (not UTF-16 units, like Python), with "…" when something was cut. */
+const cut = (s, n = 70) => { const c = [...s]; return c.length > n ? c.slice(0, n).join('') + '…' : s; };
+/** Python's str.splitlines(). */
+const pyLines = s => { const out = s.split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/); if (out[out.length - 1] === '') out.pop(); return out; };
+const noUrls = s => s.replace(/https?:\/\/\S+/g, ' ');
 
 // ------------------------------------------------------------- AI chats
 function chatgptText(content) {
@@ -297,15 +303,20 @@ export function parseCapture(data) {
   });
 }
 
+/** Any JSON Brainplug understands on its own. (Telegram, Discord, Slack, Google Keep and LM Studio
+ *  need to know where the file was, or the rest of the export: see route().) */
 export function parseJson(data) {
   if (data && !Array.isArray(data) && data.format === 'brainplug-capture') return parseCapture(data);
+  if (isDayone(data)) return parseDayone(data);
+  if (isGeminiCli(data)) return parseGeminiCli(data);
   if (Array.isArray(data) && data.length) {
     const sample = data.find(c => c && typeof c === 'object' && !Array.isArray(c)) || {};
     if ('mapping' in sample) return parseChatgpt(data);
     if ('chat_messages' in sample) return parseClaude(data);
     if (data.slice(0, 50).some(isGemini)) return parseGemini(data);
+    if (isRoam(data)) return parseRoam(data);
   }
-  throw new Error('Unknown JSON: expected conversations.json from ChatGPT or Claude, MyActivity.json from Gemini (Google Takeout) or a Brainplug capture file.');
+  throw new Error('Unknown JSON: expected an export from ChatGPT, Claude, Gemini, Telegram, Discord, Slack, Google Keep, Day One or Roam, or a Brainplug capture file.');
 }
 
 // ----------------------------------------- notes: Obsidian, Notion, folders
@@ -333,6 +344,7 @@ function frontmatter(text) {
 
 /** Returns [plain text, linked titles, tags] for a Markdown note. */
 export function cleanMarkdown(body) {
+  body = body.replace(SECRET, '[secret]');  // before the clean-up below breaks a key into pieces
   body = body.replace(/```[\s\S]*?```/g, ' ');
   const links = [...body.matchAll(/(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g)].map(m => m[1]);
   links.push(...[...body.matchAll(/\[([^\]]+)\]\([^)\s]*[0-9a-f]{32}\.md\)/g)].map(m => m[1]));
@@ -360,7 +372,7 @@ const GENERATED = /(?:^|\/)Brainplug\/(?:Items\/|Topics\/|Brainplug\.md$|Exclude
 const TOPIC_NAMES = /(?:^|\/)Brainplug\/Topic names\.md$/;
 const NAME_LINE = /^\s*[-*]\s+\*\*(.+?)\*\*\s+·\s+(.+?)\s*$/;
 const EXCLUDED = /(?:^|\/)Brainplug\/Excluded\.md$/;
-const EXCLUDED_LINE = /^\s*[-*]\s+(source:\s*)?`([^`]+)`/;
+const EXCLUDED_LINE = /^\s*[-*]\s+(?:(source|folder|word):\s*)?`([^`]+)`/;
 const MEMORY = /(?:^|\/)Brainplug\/(?:Memory\/|About me\.md$)/;
 
 function parseNote(text, path, rel, source, mtime) {
@@ -378,8 +390,21 @@ function parseNote(text, path, rel, source, mtime) {
   }
   let extra = meta.tags || [];
   if (!Array.isArray(extra)) extra = String(extra).split(/[,\s]+/);
+  if (saysPrivate(meta)) extra = [...extra, 'private'];
   const all = [...new Set([...tags, ...extra].filter(Boolean).map(t => t.replace(/^#+/, '')))].sort();
-  return item(`${source}:${rel}`, stem(path), created ?? mtime, source, 'note', clean, { links, tags: all });
+  const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  const title = suffix(folder) === '.textbundle' ? stem(folder) : stem(path);  // Bear, Ulysses…: the folder is named after the note
+  return item(`${source}:${rel}`, title, created ?? mtime, source, 'note', clean, { links, tags: all });
+}
+
+// `private: true` (or `privado: sí`, or `brainplug: private`) in a note's frontmatter. Like Python,
+// only a plain value counts: a list never does, and an empty one is skipped.
+const PRIVATE_FLAGS = new Set(['true', 'yes', 'sí', 'si', '1']);
+function saysPrivate(meta) {
+  const flag = [meta.private, meta.privado, meta.privada].find(v => (Array.isArray(v) ? v.length : v));
+  const said = meta.brainplug;
+  return (typeof flag === 'string' && PRIVATE_FLAGS.has(flag.trim().toLowerCase()))
+    || (typeof said === 'string' && said.trim().toLowerCase() === 'private');
 }
 
 function parseNotionPage(text, path, rel, mtime) {
@@ -681,6 +706,404 @@ export function whatsappItems(chats, me) {
   return items;
 }
 
+// ------------------------------------ messages: Telegram, Discord and Slack
+// Only what you sent, one item per chat and day, like WhatsApp.
+const pushAll = (list, more) => { for (const x of more) list.push(x); };  // no spread: a channel can hold 100k messages
+const append = (map, key, rows) => {
+  if (!map.has(key)) map.set(key, []);
+  pushAll(map.get(key), rows);
+};
+
+/** One item per chat and day, holding the messages you sent (rows: [when, yours?, text]). */
+function chatDays(source, key, title, rows) {
+  const days = new Map();
+  for (const [when, mine, text] of [...rows].sort((a, b) => a[0] - b[0])) {
+    const date = localDay(when);
+    if (!days.has(date)) days.set(date, { mine: [], total: 0 });
+    const day = days.get(date);
+    day.total++;
+    if (mine && text.trim()) day.mine.push([when, noUrls(text)]);
+  }
+  const items = [];
+  for (const [date, day] of days) {
+    const text = day.mine.map(m => m[1]).join('\n').trim();
+    if (countWords(text) < WA_MIN_WORDS) continue;
+    items.push(item(`${source}:${key}:${date}`, title, day.mine[0][0], source, 'message', text.slice(0, MAX_NOTE),
+      { parts: day.mine.map(m => m[0]), size: day.total }));
+  }
+  return items;
+}
+
+const TG_CHAT = /^(?:\w+_(?:chat|group|supergroup|channel)|saved_messages)$/;
+const TG_LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
+const isTelegram = data => isObj(data) && ((isObj(data.chats) && Array.isArray(data.chats.list))  // the whole account
+  || (Array.isArray(data.messages) && TG_CHAT.test(String(data.type || ''))));  // one chat
+const tgText = value => (typeof value === 'string' ? value : Array.isArray(value)  // plain text and formatted pieces
+  ? value.map(v => (typeof v === 'string' ? v : isObj(v) ? String(v.text || '') : '')).join('') : '');
+
+function tgWhen(msg) {
+  const unix = String(msg.date_unixtime || '');
+  if (/^\d+$/.test(unix)) return fromEpoch(+unix);
+  const m = TG_LOCAL.exec(String(msg.date || ''));  // older exports: local time
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
+  if (new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d || mo > 12 || h > 23 || mi > 59 || s > 59) return null;
+  return new Date(y, mo - 1, d, h, mi, s).getTime();
+}
+
+/** The chats in a Telegram JSON export, and your own id when the export says it ("user123"). */
+export function readTelegram(data) {
+  let found = [];
+  if (isTelegram(data) && isObj(data.chats)) {
+    found = data.chats.list.filter(isObj);
+    const left = isObj(data.left_chats) && Array.isArray(data.left_chats.list) ? data.left_chats.list : [];
+    found.push(...left.filter(isObj));
+  } else if (isTelegram(data)) found = [data];
+  const me = isObj(data.personal_information) ? data.personal_information : {};
+  const ids = new Set(me.user_id != null && me.user_id !== '' ? [`user${me.user_id}`] : []);
+  const chats = found.map(chat => {
+    const rows = [];
+    for (const msg of Array.isArray(chat.messages) ? chat.messages : []) {
+      if (!isObj(msg) || msg.type !== 'message') continue;  // service lines: joined, pinned, calls…
+      const when = tgWhen(msg);
+      if (when === null) continue;
+      const text = msg.forwarded_from ? '' : tgText(msg.text);  // forwarded: not your words
+      rows.push([when, String(msg.from_id || ''), String(msg.from || ''), text]);
+    }
+    const kind = String(chat.type || '');
+    return { id: chat.id != null ? String(chat.id) : '', type: kind, rows,
+      name: String(chat.name || '') || (kind === 'saved_messages' ? 'Saved Messages' : 'Telegram') };
+  });
+  return [chats, ids];
+}
+
+/** Who is "you": [Telegram ids, lower-cased names, how it was told]; empty when it cannot be told. */
+export function telegramMe(chats, ids, names) {
+  if (ids.size) return [ids, new Set(), 'export'];
+  if (names.size) return [new Set(), names, 'given'];
+  const senders = chat => new Set(chat.rows.map(r => r[1]).filter(Boolean));
+  const found = new Set();
+  for (const chat of chats) {
+    const these = senders(chat);
+    if (chat.type === 'saved_messages' && these.size === 1) these.forEach(s => found.add(s));  // notes to yourself
+    else if (chat.type === 'personal_chat' && chat.id) {  // a 1:1 chat has the other person's id
+      const other = `user${chat.id}`;
+      if (these.has(other) && these.size === 2) these.forEach(s => { if (s !== other) found.add(s); });
+    }
+  }
+  if (found.size === 1) return [found, new Set(), 'chats'];
+  const seen = new Map();
+  for (const chat of chats) for (const s of senders(chat)) seen.set(s, (seen.get(s) || 0) + 1);
+  const every = [...seen].filter(([, n]) => n === chats.length).map(([s]) => s);
+  if (chats.length >= 2 && every.length === 1) return [new Set(every), new Set(), 'chats'];  // the one in every chat
+  return [new Set(), new Set(), ''];
+}
+
+const telegramItems = (chats, ids, names) => chats.flatMap(chat => chatDays('telegram', chat.id || chat.name, chat.name,
+  chat.rows.map(([when, sid, name, text]) => [when, ids.has(sid) || names.has(name.toLowerCase()), text])));
+
+const DISCORD = /(?:^|\/)messages\/c?(\d+)\/(messages\.json|messages\.csv|channel\.json)$/i;
+const DISCORD_INDEX = /(?:^|\/)messages\/index\.json$/i;
+const DISCORD_MARKUP = /<(?:@[!&]?\d+|#\d+|a?:\w+:\d+)>/g;
+
+/** The messages in one channel of a Discord data package: all of them are yours. */
+function discordRows(data) {
+  const rows = [];
+  for (const msg of Array.isArray(data) ? data : []) {
+    if (!isObj(msg)) continue;
+    const when = parseDate('Timestamp' in msg ? msg.Timestamp : msg.timestamp);
+    const text = String(('Contents' in msg ? msg.Contents : msg.contents) || '').replace(DISCORD_MARKUP, ' ');
+    if (when !== null) rows.push([when, text]);
+  }
+  return rows;
+}
+
+/** A CSV file with a header row, as objects (quoted fields may hold commas and line breaks), read like Python's csv. */
+export function readCsv(text) {
+  const s = text.replace(/^\ufeff+/, ''), table = [];
+  let row = [], field = '', state = 0;  // 0 start of a row, 1 start of a field, 2 in a field, 3 in quotes, 4 a quote in quotes
+  const endRow = () => { row.push(field); table.push(row); row = []; field = ''; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (state === 3) { if (c === '"') state = 4; else field += c; continue; }
+    if (state === 4) {
+      if (c === '"') { field += '"'; state = 3; continue; }
+      state = 2;  // text after a closing quote is kept, like Python
+    }
+    if (c === '\r' || c === '\n') {
+      if (state === 0) table.push([]); else endRow();
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      state = 0;
+    } else if (c === ',') { row.push(field); field = ''; state = 1; }
+    else if (c === '"' && state < 2) state = 3;
+    else { field += c; state = 2; }
+  }
+  if (state !== 0) endRow();
+  const head = table.length ? table[0] : [];  // the first row names the columns; blank rows are skipped
+  return table.slice(1).filter(r => r.length).map(r => Object.fromEntries(head.map((name, i) => [name, r[i]])));
+}
+
+const SLACK_DAY = /(?:^|\/)([^/]+)\/(\d{4}-\d{2}-\d{2})\.json$/;
+const SLACK_KEEP = new Set(['thread_broadcast', 'me_message', 'file_share']);
+const isSlackUsers = data => {
+  const sample = Array.isArray(data) ? data.find(isObj) : null;
+  return !!sample && 'id' in sample && ('profile' in sample || 'real_name' in sample);
+};
+const isSlackDay = data => Array.isArray(data) && data.slice(0, 20).some(m => isObj(m) && 'ts' in m);
+const slackText = text => String(text || '')
+  .replace(/<(?:https?|mailto):[^>|]*\|([^>]+)>/g, '$1')  // a link keeps its label
+  .replace(/<#\w+\|([^>]+)>/g, '#$1')  // a channel keeps its name
+  .replace(/<[^>]+>/g, ' ')  // people and bare links
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** Messages in one channel and day of a Slack export: [when, user id, text], everyone's. */
+function slackRows(data) {
+  const rows = [];
+  for (const msg of data) {
+    if (!isObj(msg) || msg.bot_id || ('type' in msg ? msg.type : 'message') !== 'message') continue;
+    if (msg.subtype && !SLACK_KEEP.has(msg.subtype)) continue;  // joins, leaves, topic changes…
+    const when = fromEpoch(Number(msg.ts));
+    if (when !== null) rows.push([when, String(msg.user || ''), slackText(msg.text)]);
+  }
+  return rows;
+}
+
+/** Your Slack user ids, from your email or your name; empty when neither is given or found. */
+export function slackMe(users, emails, names) {
+  const mails = new Set(emails.map(e => e.toLowerCase())), ids = new Set();
+  for (const u of users) {
+    const profile = isObj(u.profile) ? u.profile : {};
+    const said = [u.name, u.real_name, profile.real_name, profile.display_name].filter(Boolean).map(v => String(v).trim().toLowerCase());
+    if (mails.has(String(profile.email || '').toLowerCase()) || said.some(s => names.has(s))) ids.add(String(u.id));
+  }
+  return ids;
+}
+
+const slackTitle = folder => (/^D[A-Z0-9]{6,}$/.test(folder) ? 'Slack · direct message'
+  : folder.startsWith('mpdm-') ? 'Slack · group message' : `#${folder}`);
+
+// ---------------- notes from other apps: Evernote, Google Keep, Day One, Kindle and Roam
+const field = (block, tag) => { const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block); return m ? m[1] : ''; };
+
+function enexDate(value) {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(value.trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
+  const when = Date.UTC(y, mo - 1, d, h, mi, s), back = new Date(when);
+  return back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && back.getUTCHours() === h
+    && back.getUTCMinutes() === mi && back.getUTCSeconds() === s ? when : null;
+}
+
+/** One <note> of an Evernote export (.enex). */
+function enexNote(block) {
+  block = block.replace(/<resource>[\s\S]*?<\/resource>/g, ' ');  // attached files
+  const attributes = field(block, 'note-attributes');
+  if (attributes.includes('<source-url>') || attributes.includes('<source>web.clip')) return null;  // a clipped web page
+  const title = squash(unescapeHtml(field(block, 'title')));
+  const content = field(block, 'content').replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '');
+  const text = squash(noUrls(htmlToText(content)));
+  if (countWords(text) < 3) return null;
+  const created = enexDate(field(block, 'created')) ?? enexDate(field(block, 'updated'));
+  if (created === null) return null;
+  const tags = [...new Set([...block.matchAll(/<tag>([\s\S]*?)<\/tag>/g)].map(m => squash(unescapeHtml(m[1]))))].filter(Boolean).sort();
+  return item(`evernote:${stamp(created)}:${title}`, title || 'Untitled', created, 'evernote', 'note', text.slice(0, MAX_NOTE), { tags });
+}
+
+/** Every note in an Evernote export, read a piece at a time (attachments can make it large). */
+async function loadEnex(file) {
+  const items = [], decoder = new TextDecoder('utf-8');
+  let buf = '';
+  const take = () => {
+    for (;;) {
+      const start = buf.indexOf('<note>');
+      if (start < 0) { buf = buf.slice(-8); return; }
+      const end = buf.indexOf('</note>', start);
+      if (end < 0) { buf = buf.slice(start); return; }
+      const note = enexNote(buf.slice(start + 6, end));
+      if (note) items.push(note);
+      buf = buf.slice(end + 7);
+    }
+  };
+  for await (const chunk of file.chunks()) { buf += decoder.decode(chunk, { stream: true }); take(); }
+  buf += decoder.decode();
+  take();
+  return items;
+}
+
+const isKeep = data => isObj(data) && ('textContent' in data || 'listContent' in data)
+  && ('userEditedTimestampUsec' in data || 'createdTimestampUsec' in data);
+// Python's int(): a whole number, or a string that holds one.
+const pyInt = v => (typeof v === 'number' ? (Number.isFinite(v) ? Math.trunc(v) : null)
+  : (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : null));
+
+/** One Google Keep note from Google Takeout (Keep/<note>.json). */
+function parseKeep(data, where) {
+  if (data.isTrashed === true) return null;
+  const list = (Array.isArray(data.listContent) ? data.listContent : []).filter(isObj).map(e => String(e.text || ''));
+  const plain = noUrls([String(data.textContent || ''), ...list].join('\n')), text = squash(plain);
+  if (countWords(text) < 3) return null;
+  const usec = pyInt(data.createdTimestampUsec || data.userEditedTimestampUsec);
+  const created = usec === null ? null : fromEpoch(usec / 1e6);
+  if (created === null) return null;
+  const labels = [...new Set((Array.isArray(data.labels) ? data.labels : []).filter(isObj).map(l => squash(String(l.name || ''))))];
+  const first = pyLines(plain).map(squash).find(Boolean) || '';
+  return item(`keep:${where}`, squash(String(data.title || '')) || cut(first), created, 'keep', 'note', text.slice(0, MAX_NOTE),
+    { tags: labels.filter(Boolean).sort() });
+}
+
+const isDayone = data => isObj(data) && Array.isArray(data.entries) && data.entries.slice(0, 5).some(e => isObj(e) && 'creationDate' in e);
+
+/** A Day One journal exported as JSON: one item per entry. */
+function parseDayone(data) {
+  const items = [];
+  for (const entry of data.entries) {
+    if (!isObj(entry)) continue;
+    const raw = String(entry.text || '').replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, '$1');  // Day One escapes Markdown
+    const [text, links, tags] = cleanMarkdown(raw);
+    const created = parseDate(entry.creationDate);
+    if (countWords(text) < 3 || created === null) continue;
+    const first = cleanMarkdown(pyLines(raw).find(l => l.trim()) || '')[0];
+    const extra = (Array.isArray(entry.tags) ? entry.tags : []).filter(t => typeof t === 'string' && t.trim());
+    items.push(item(`dayone:${entry.uuid || stamp(created)}`, cut(first) || 'Day One', created, 'dayone', 'note', text,
+      { links, tags: [...new Set([...tags, ...extra])].sort() }));
+  }
+  return items;
+}
+
+const KINDLE_NAME = /^my clippings.*\.txt$/i;
+const KINDLE_META = /^- .+\|.*\d{4}/;
+export const looksLikeKindle = (text, name = '') => KINDLE_NAME.test(name) || text.slice(0, 20000).split('==========')
+  .filter(b => { const lines = pyLines(b.trim()); return lines.length >= 2 && KINDLE_META.test(lines[1].trim()); }).length >= 2;
+
+/** Kindle's My Clippings.txt: your highlights and notes, one item per book and day. */
+export function parseKindle(text) {
+  const books = new Map();
+  for (const block of text.replace(/\ufeff/g, '').split('==========')) {
+    const lines = pyLines(block.trim()).map(l => l.trim());
+    if (lines.length < 3 || !lines[1].startsWith('-')) continue;
+    const body = lines.slice(2).filter(Boolean).join(' ');
+    const when = parseDate(lines[1].slice(lines[1].lastIndexOf('|') + 1));
+    if (!body || when === null) continue;  // bookmarks have no text
+    const date = new Date(when).toISOString().slice(0, 10), key = `${lines[0]}\u0000${date}`;
+    if (!books.has(key)) books.set(key, { book: lines[0], date, rows: [] });
+    const rows = books.get(key).rows, last = rows[rows.length - 1];
+    if (last && (body.includes(last[1]) || last[1].includes(body))) {  // a highlight you made longer comes again
+      if (body.length > last[1].length) rows[rows.length - 1] = [last[0], body];
+      continue;
+    }
+    rows.push([when, body]);
+  }
+  const items = [];
+  for (const { book, date, rows } of books.values()) {
+    const body = rows.map(r => r[1]).join('\n');
+    if (countWords(body) < 3) continue;
+    items.push(item(`kindle:${book}:${date}`, book, rows[0][0], 'kindle', 'note', body.slice(0, MAX_NOTE),
+      { parts: rows.map(r => r[0]), size: rows.length }));
+  }
+  return items;
+}
+
+const isRoam = data => {
+  const pages = Array.isArray(data) ? data.slice(0, 20).filter(isObj) : [];
+  return pages.length > 0 && pages.every(p => 'title' in p) && pages.some(p => Array.isArray(p.children) || 'create-time' in p);
+};
+function roamBlocks(blocks, lines, times) {
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    if (!isObj(block)) continue;
+    if (String(block.string || '').trim()) lines.push(String(block.string));
+    const t = block['create-time'];
+    if (typeof t === 'number' && t > 0) times.push(t);
+    roamBlocks(block.children, lines, times);
+  }
+}
+
+/** A Roam Research graph exported as JSON: one item per page. */
+function parseRoam(data) {
+  const items = [];
+  for (const page of data) {
+    if (!isObj(page)) continue;
+    const lines = [], times = [];
+    roamBlocks(page.children, lines, times);
+    const raw = lines.join('\n').replace(/\(\([\p{L}\p{N}_-]+\)\)/gu, ' ')  // block references
+      .replace(/#\[\[([^\]]+)\]\]/g, '[[$1]]');  // #[[a tag with spaces]]
+    const [text, links, tags] = cleanMarkdown(raw);
+    if (countWords(text) < 3) continue;
+    const title = squash(String(page.title || ''));
+    const earliest = times.length ? times.reduce((a, b) => Math.min(a, b)) : null;
+    const at = [page['create-time'], earliest, page['edit-time']].find(t => typeof t === 'number' && t > 0);
+    const created = (at ? fromEpoch(at / 1000) : null) ?? parseDate(title.replace(/(\d)(?:st|nd|rd|th)(?![\p{L}\p{N}_])/gu, '$1'));
+    if (created === null) continue;
+    items.push(item(`roam:${page.uid || title}`, title || 'Untitled', created, 'roam', 'note', text,
+      { links, tags: [...new Set(tags)].sort() }));
+  }
+  return items;
+}
+
+// ------------- AI chats kept on a computer: Gemini CLI and LM Studio (what you typed)
+const SLASH = /^\/[\p{L}\p{N}_]+(?:\s+\S+){0,2}$/u;  // /quit, /chat save x: commands, not words
+const isGeminiCli = data => (isObj(data) ? 'sessionId' in data && Array.isArray(data.messages)  // chats/session-….json
+  : Array.isArray(data) && data.length > 0 && data.slice(0, 5).every(e => isObj(e) && 'sessionId' in e && 'message' in e));  // logs.json
+const partsText = content => {
+  if (typeof content === 'string') return content;
+  const list = isObj(content) ? [content] : content;
+  return Array.isArray(list) ? list.filter(isObj).map(p => String(p.text || '')).join('\n') : '';
+};
+
+/** Gemini CLI's logs.json or one of its saved chats: one item per session, with what you typed. */
+function parseGeminiCli(data) {
+  const rows = isObj(data)
+    ? data.messages.filter(isObj).map(m => [data.sessionId, m.timestamp, m.type, partsText(m.content)])
+    : data.filter(isObj).map(e => [e.sessionId, e.timestamp, e.type, String(e.message || '')]);
+  const sessions = new Map();
+  for (const [sid, when, kind, text] of rows) {
+    const key = String(sid || '');
+    if (!sessions.has(key)) sessions.set(key, { mine: [], answers: 0 });
+    const session = sessions.get(key);
+    if (kind === 'user') {
+      const said = typed(text), at = parseDate(when);
+      if (said && at !== null && !SLASH.test(said)) session.mine.push([at, said]);
+    } else if (kind === 'gemini' || kind === 'model') session.answers++;
+  }
+  const items = [];
+  for (const [sid, { mine, answers }] of sessions) {
+    if (!mine.length) continue;
+    mine.sort((a, b) => a[0] - b[0]);
+    items.push(item(`geminicli:${sid}`, cut(squash(mine[0][1])), mine[0][0], 'geminicli', 'chat', mine.map(m => m[1]).join('\n'),
+      { parts: mine.map(m => m[0]), msgs: mine.map(m => m[1]), size: mine.length + answers }));
+  }
+  return items;
+}
+
+const isLmstudio = data => isObj(data) && Array.isArray(data.messages) && 'createdAt' in data;
+
+/** [role, text] of an LM Studio message, in its newer shape (versions) or its older one. */
+function lmMessage(msg) {
+  if (!isObj(msg)) return ['', ''];
+  if (Array.isArray(msg.versions) && msg.versions.length) {
+    const pick = msg.currentlySelected;
+    msg = Number.isInteger(pick) && pick >= 0 && pick < msg.versions.length ? msg.versions[pick] : msg.versions[0];
+    if (!isObj(msg)) return ['', ''];
+  }
+  return [String(msg.role || ''), partsText(msg.content)];
+}
+
+/** One LM Studio conversation (….conversation.json): what you typed. */
+function parseLmstudio(data, where) {
+  const at = data.createdAt;
+  const created = typeof at === 'number' && at > 0 ? fromEpoch(at / 1000) : parseDate(at);
+  const mine = [];
+  let total = 0;
+  for (const msg of data.messages) {
+    const [role, text] = lmMessage(msg);
+    if (role === 'user' || role === 'assistant') total++;
+    const said = role === 'user' ? typed(text) : '';
+    if (said) mine.push(said);
+  }
+  if (!mine.length || created === null) return [];
+  return [item(`lmstudio:${baseName(where)}`, squash(String(data.name || '')) || cut(squash(mine[0])), created, 'lmstudio', 'chat',
+    mine.join('\n'), { parts: mine.map(() => created), msgs: mine, size: total })];
+}
+
 // ------------------------------------------------------------ documents
 async function parseDocx(file, rel, ctx) {
   let entries;
@@ -717,10 +1140,53 @@ async function parsePdf(file, rel, ctx) {
 }
 
 // ------------------------------------------------- files, folders and ZIPs
+const JSON_WANTED = new RegExp([
+  '(?:^|/)(?:conversations|result|users|logs)\\.json$',  // ChatGPT and Claude, Telegram, Slack, Gemini CLI
+  '(?:^|/)messages/(?:index|c?\\d+/(?:messages|channel))\\.json$',  // Discord
+  '(?:^|/)[^/]+/\\d{4}-\\d{2}-\\d{2}\\.json$',  // Slack: one file per channel and day
+  '(?:^|/)keep/[^/]+\\.json$',  // Google Keep, in Google Takeout
+  '(?:^|/)chats/session-[^/]*\\.json$|\\.conversation\\.json$',  // Gemini CLI, LM Studio
+  '^[^/]+\\.json$'].join('|'));  // at the top of a folder or ZIP: Day One, Roam
+// Inside folders and ZIPs only JSON files that are clearly exports are read.
 const wantedJson = rel => {
   const low = rel.toLowerCase(), name = baseName(low);
-  return name === 'conversations.json' || name.includes('brainplug') || ((low.includes('gemini') || low.includes('bard')) && name.includes('activ'));
+  return name.includes('brainplug') || ((low.includes('gemini') || low.includes('bard')) && name.includes('activ')) || JSON_WANTED.test(low);
 };
+const wantedCsv = rel => DISCORD.test(rel.toLowerCase());
+
+// JSON whose meaning depends on where it was (Discord, Slack, Keep) or on the rest of the
+// export (who you are in Telegram and Slack) is kept in ctx until everything has been read.
+function route(data, where, ctx) {
+  const low = where.toLowerCase();
+  const discord = DISCORD.exec(low);
+  if (discord) {
+    const [, channel, name] = discord;
+    if (name === 'channel.json' && isObj(data)) {
+      const guild = isObj(data.guild) ? data.guild : {}, title = String(data.name || '');
+      if (title && !ctx.discordNames.has(channel)) ctx.discordNames.set(channel, guild.name ? `${title} in ${guild.name}` : title);
+    } else if (name === 'messages.json') append(ctx.discordRows, channel, discordRows(data));
+    return [];
+  }
+  if (DISCORD_INDEX.test(low) && isObj(data)) {
+    for (const [key, name] of Object.entries(data)) if (name) ctx.discordIndex.set(String(key), String(name).replace(/#0$/, ''));
+    return [];
+  }
+  if (baseName(low) === 'users.json' && isSlackUsers(data)) {
+    for (const user of data) if (isObj(user)) ctx.slackUsers.push(user);
+    return [];
+  }
+  const slack = SLACK_DAY.exec(where);
+  if (slack && isSlackDay(data)) { append(ctx.slackDays, slack[1], slackRows(data)); return []; }
+  if (isTelegram(data)) {
+    const [chats, ids] = readTelegram(data);
+    for (const chat of chats) ctx.telegramChats.push(chat);
+    ids.forEach(id => ctx.telegramIds.add(id));
+    return [];
+  }
+  if (isKeep(data)) { const note = parseKeep(data, where); return note ? [note] : []; }
+  if (isLmstudio(data)) return parseLmstudio(data, where);
+  return parseJson(data);
+}
 const wantedHtml = rel => { const low = rel.toLowerCase(); return low.includes('gemini') && low.includes('activ'); };
 const hiddenPath = rel => rel.split('/').some(p => p.startsWith('.') || SKIP_DIRS.has(p));
 
@@ -729,8 +1195,15 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
   ctx.progress('file', rel);
   if (ext === '.json') {
     if (inside && !wantedJson(rel)) return [];
-    try { return parseJson(JSON.parse(await file.text())); } catch (err) { if (inside) return []; throw err instanceof SyntaxError ? new Error(`${baseName(file.path)} is not valid JSON.`) : err; }
+    try { return route(JSON.parse(await file.text()), rel, ctx); } catch (err) { if (inside) return []; throw err instanceof SyntaxError ? new Error(`${baseName(file.path)} is not valid JSON.`) : err; }
   }
+  if (ext === '.csv') {
+    const discord = DISCORD.exec(rel.toLowerCase());
+    if (discord) append(ctx.discordRows, discord[1], discordRows(readCsv(await file.text())));  // an older Discord data package
+    return [];
+  }
+  if (ext === '.enex') return loadEnex(file);
+  if (ext === '.textpack') return loadZip(file, ctx);  // a TextBundle in a ZIP
   if (ext === '.html') return !inside || wantedHtml(rel) ? parseGeminiHtml(await file.text()) : [];
   if (ext === '.mbox') return loadGmail(file, ctx.emails, ctx.note);
   if (ext === '.jsonl') {  // a Claude Code or Codex session
@@ -751,6 +1224,7 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
   }
   if (NOTE_SUFFIXES.has(ext)) {
     const text = await file.text(ext === '.txt' ? 60000000 : MAX_NOTE);
+    if (ext === '.txt' && looksLikeKindle(text, baseName(file.path))) return parseKindle(text);
     if (ext === '.txt' && looksLikeWhatsapp(text)) {
       const m = WA_NAME.exec(stem(file.path)) || WA_NAME.exec(hint);
       const name = (m ? m[1].trim() : '') || (stem(file.path) === '_chat' ? hint : stem(file.path));
@@ -768,12 +1242,18 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
       const vault = rel.slice(0, rel.length - 'Brainplug/Excluded.md'.length);  // "" or "Vault/"
       for (const line of text.split(/\r?\n/)) {
         const m = EXCLUDED_LINE.exec(line);
-        if (!m) continue;
-        const id = m[2].trim(), at = id.indexOf(':');
-        if (m[1]) ctx.excludedSources.add(id);
-        else {
-          ctx.excludedIds.add(id);
-          if (vault && at > 0) ctx.excludedIds.add(`${id.slice(0, at)}:${vault}${id.slice(at + 1)}`);
+        const value = m ? m[2].trim() : '';
+        if (!value) continue;
+        if (m[1] === 'source') ctx.excludedSources.add(value);
+        else if (m[1] === 'word') ctx.excludedWords.add(value.toLowerCase());
+        else if (m[1] === 'folder') {  // relative to the vault: the ids of notes in a vault inside a dropped folder carry its name
+          const folder = value.replace(/^\/+|\/+$/g, '').toLowerCase();
+          if (folder) ctx.excludedFolders.add(folder);
+          if (folder && vault) ctx.excludedFolders.add(vault.toLowerCase() + folder);
+        } else {
+          const at = value.indexOf(':');
+          ctx.excludedIds.add(value);
+          if (vault && at > 0) ctx.excludedIds.add(`${value.slice(0, at)}:${vault}${value.slice(at + 1)}`);
         }
       }
       return [];
@@ -804,9 +1284,9 @@ async function loadZip(file, ctx) {
   const state = ctx.zipState || { entries: 0, bytes: 0 };
   try {
     const blob = file.blob || new Blob([await file.bytes()]);
-    const keep = new Set([...NOTE_SUFFIXES, '.mbox', '.zip', '.docx', '.pdf', '.json', '.html']);
+    const keep = new Set([...NOTE_SUFFIXES, '.mbox', '.zip', '.docx', '.pdf', '.json', '.html', '.csv', '.enex', '.textpack']);
     const wanted = name => keep.has(suffix(name)) && (suffix(name) !== '.json' || wantedJson(name))
-      && (suffix(name) !== '.html' || wantedHtml(name));
+      && (suffix(name) !== '.html' || wantedHtml(name)) && (suffix(name) !== '.csv' || wantedCsv(name));
     const all = await listZip(blob, { note: ctx.note, state, archive: file.path, wanted });
     return await loadFolder(all, { ...ctx, zipDepth: depth, zipState: state }, stem(file.path));
   } catch (err) { if (!(err instanceof ZipSkip)) throw err; return []; }
@@ -824,7 +1304,9 @@ export async function load(inputs, options = {}) {
     emails: me.filter(m => m.includes('@')), names: new Set(me.filter(m => !m.includes('@')).map(m => m.toLowerCase())),
     pdf: !!options.pdf, pdfText: options.pdfText, chats: [],
     progress: options.progress || (() => {}), note: text => { if (!notes.includes(text)) notes.push(text); },
-    excludedIds: new Set(), excludedSources: new Set(), topicNames: [],
+    excludedIds: new Set(), excludedSources: new Set(), excludedFolders: new Set(), excludedWords: new Set(), topicNames: [],
+    telegramChats: [], telegramIds: new Set(), discordRows: new Map(), discordNames: new Map(), discordIndex: new Map(),
+    slackUsers: [], slackDays: new Map(),
   };
   const found = [];
   const folders = new Map();
@@ -853,6 +1335,30 @@ export async function load(inputs, options = {}) {
       ctx.note(`WhatsApp: unsure: could not tell which sender is you, so those chats were skipped. Give your name as it appears in the chat in “Who you are” or with --me (seen: ${senders.join(', ')}).`);
     }
   }
+  if (ctx.telegramChats.length) {
+    const [ids, names, how] = telegramMe(ctx.telegramChats, ctx.telegramIds, ctx.names);
+    if (!how) {
+      const seen = [...new Set(ctx.telegramChats.flatMap(c => c.rows.map(r => r[2]).filter(Boolean)))].sort().slice(0, 6);
+      ctx.note(`Telegram: unsure: could not tell which sender is you, so those chats were skipped. Give your name as it appears in the chats in “Who you are” or with --me (seen: ${seen.join(', ')}).`);
+    } else {
+      if (how === 'chats') {
+        const row = ctx.telegramChats.flatMap(c => c.rows).find(r => ids.has(r[1]) && r[2]);
+        ctx.note(`Telegram: kept the messages written by ${row ? row[2] : [...ids].sort()[0]} (detected from the chats; to change it, give your name in “Who you are” or with --me).`);
+      }
+      pushAll(found, telegramItems(ctx.telegramChats, ids, names));
+    }
+  }
+  for (const [channel, rows] of ctx.discordRows) {
+    const name = ctx.discordNames.get(channel) || ctx.discordIndex.get(channel) || 'Discord';
+    pushAll(found, chatDays('discord', channel, name, rows.map(([when, text]) => [when, true, text])));
+  }
+  if (ctx.slackDays.size) {
+    const ids = slackMe(ctx.slackUsers, ctx.emails, ctx.names);
+    if (!ids.size) ctx.note('Slack: an export holds everyone\'s messages, so those channels were skipped: give your email or your name as shown in Slack in “Who you are” or with --me.');
+    for (const [folder, rows] of ids.size ? ctx.slackDays : []) {
+      pushAll(found, chatDays('slack', folder, slackTitle(folder), rows.map(([when, user, text]) => [when, ids.has(user), text])));
+    }
+  }
   const items = new Map();
   for (const it of found) {
     const old = items.get(it.id);
@@ -866,8 +1372,31 @@ export async function load(inputs, options = {}) {
       items.set(it.id, it);
     } else if (it.words > old.words) items.set(it.id, it);  // an older and a newer export of the same thread
   }
-  const kept = [...items.values()].filter(it => !ctx.excludedIds.has(it.id) && !ctx.excludedSources.has(it.source));
+  const leftOut = leavesOut(ctx);
+  const kept = [...items.values()].filter(it => !leftOut(it)).map(maskSecrets);
   return { items: kept.sort((a, b) => a.created - b.created), notes, topicNames: ctx.topicNames };
+}
+
+const escapeRe = s => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+
+/** What the person asked to leave out: items, whole apps, folders, and anything that mentions a word. */
+function leavesOut(ctx) {
+  const words = ctx.excludedWords.size
+    ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${[...ctx.excludedWords].sort().map(escapeRe).join('|')})(?![\\p{L}\\p{N}_])`, 'iu') : null;
+  return it => {
+    if (ctx.excludedIds.has(it.id) || ctx.excludedSources.has(it.source)) return true;
+    const at = it.id.indexOf(':'), where = at < 0 ? '' : it.id.slice(at + 1).toLowerCase();
+    for (const folder of ctx.excludedFolders) if (where.startsWith(folder + '/')) return true;
+    return !!words && words.test(`${it.title}\n${it.text}`);
+  };
+}
+
+/** Keys, tokens and private keys pasted anywhere are replaced by [secret] before anything else sees them. */
+function maskSecrets(it) {
+  if (it.text.search(SECRET) < 0 && it.title.search(SECRET) < 0) return it;
+  const mask = s => s.replace(SECRET, '[secret]');
+  const text = mask(it.text);
+  return { ...it, title: mask(it.title), text, words: countWords(text), ...(it.msgs ? { msgs: it.msgs.map(mask) } : {}) };
 }
 
 const same = text => text.split(/\s+/).filter(Boolean).join(' ');
