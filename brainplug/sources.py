@@ -11,13 +11,21 @@ Supported inputs (files, folders or ZIPs, in any mix):
 * Notion exports ("Markdown & CSV"); see ``notion_api`` for real creation dates
 * Gmail via Google Takeout    -> ``.mbox`` (only the mail *you* sent)
 * WhatsApp chat exports       -> ``.txt`` or the ZIP (only the messages *you* sent)
+* Telegram, Discord, Slack    -> their JSON exports (only the messages *you* sent)
+* Evernote, Google Keep, Day One, Roam, Bear -> ``.enex``, Takeout ``Keep/``, their JSON, ``.textbundle``
+* Kindle                      -> ``My Clippings.txt`` (your highlights and notes)
+* Gemini CLI and LM Studio    -> their chat logs on this computer (what you typed)
 * Word and PDF documents      -> ``.docx``, ``.pdf``
 * Memories saved by your AI   -> the notes in ``Brainplug/Memory`` (see ``memory``)
 
 Every loader returns ``Item`` objects that hold **only your own words**:
 your side of a chat, your notes, the text you typed in an email (quoted
 replies and signatures are removed), your side of a WhatsApp chat. Word and
-PDF files are the exception: they are read whole, so only add your own.
+PDF files are the exception: they are read whole, so only add your own; and
+Kindle highlights are the book's words that you chose to keep.
+
+Notes marked private (``private: true``, or the tag ``#private``) are read like
+any other, and the memory server never gives them to an assistant.
 """
 
 from __future__ import annotations
@@ -72,6 +80,14 @@ class Item:
     @property
     def words(self) -> int:
         return len(self.text.split())
+
+    @property
+    def private(self) -> bool:
+        """Marked private: kept in your map, never given to an assistant."""
+        return any(t.lower() in PRIVATE_TAGS for t in self.tags)
+
+
+PRIVATE_TAGS = frozenset({"private", "privado", "privada", "brainplug/private"})
 
 
 # --------------------------------------------------------------------------- #
@@ -258,6 +274,7 @@ def _frontmatter(text: str) -> tuple[dict, str]:
 
 def clean_markdown(body: str) -> tuple[str, list[str], list[str]]:
     """Return (plain text, linked titles, tags) for a Markdown note."""
+    body = SECRET.sub("[secret]", body)  # before the clean-up below breaks a key into pieces
     body = re.sub(r"```.*?```", " ", body, flags=re.S)
     links = re.findall(r"(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]", body)
     links += re.findall(r"\[([^\]]+)\]\([^)\s]*[0-9a-f]{32}\.md\)", body)  # Notion page links
@@ -322,11 +339,29 @@ def parse_note(path: Path, rel: Path, source: str) -> Item | None:
         created = parse_date(m.group(0)) if m else None
     extra = meta.get("tags") or []
     extra = extra if isinstance(extra, list) else re.split(r"[,\s]+", str(extra))
+    if _says_private(meta):
+        extra = [*extra, "private"]
+    bundle = path.parent.suffix.lower() == ".textbundle"  # Bear, Ulysses…: the folder is named after the note
     return Item(
-        id=f"{source}:{rel.as_posix()}", title=path.stem, created=created or _file_date(path),
-        source=source, kind="note", text=text, links=links,
+        id=f"{source}:{rel.as_posix()}", title=path.parent.stem if bundle else path.stem,
+        created=created or _file_date(path), source=source, kind="note", text=text, links=links,
         tags=sorted({t.lstrip("#") for t in [*tags, *extra] if t}),
     )
+
+
+def note_is_private(text: str) -> bool:
+    """A note marked private, in its frontmatter or with a tag such as #private (read as ``Item.private`` is)."""
+    meta, body = _frontmatter(text)
+    extra = meta.get("tags") or []
+    extra = extra if isinstance(extra, list) else re.split(r"[,\s]+", str(extra))
+    tags = [*clean_markdown(body)[2], *extra]
+    return _says_private(meta) or any(str(t).lstrip("#").lower() in PRIVATE_TAGS for t in tags)
+
+
+def _says_private(meta: dict) -> bool:
+    """``private: true`` (or ``privado: sí``, or ``brainplug: private``) in a note's frontmatter."""
+    flag = str(meta.get("private") or meta.get("privado") or meta.get("privada") or "").strip().lower()
+    return flag in ("true", "yes", "sí", "si", "1") or str(meta.get("brainplug") or "").strip().lower() == "private"
 
 
 def parse_notion_page(path: Path, rel: Path) -> Item | None:
@@ -693,10 +728,13 @@ def _squash(text: str) -> str:
 
 
 def session_folders() -> list[Path]:
-    """Where Claude Code and Codex keep their session logs on this computer (those that exist)."""
-    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "projects"
-    codex = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser() / "sessions"
-    return [p for p in (claude, codex) if p.is_dir()]
+    """Where Claude Code, Codex, Gemini CLI and LM Studio keep their chats on this computer (those that exist)."""
+    home = Path.home()
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude").expanduser() / "projects"
+    codex = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser() / "sessions"
+    gemini = home / ".gemini" / "tmp"
+    lmstudio = home / ".lmstudio" / "conversations"
+    return [p for p in (claude, codex, gemini, lmstudio) if p.is_dir()]
 
 
 # --------------------------------------------------------------------------- #
@@ -727,9 +765,15 @@ def parse_capture(data: dict) -> list[Item]:
 
 
 def parse_json(data: Any) -> list[Item]:
-    """Any JSON Brainplug understands: ChatGPT, Claude, Gemini or the extension's capture file."""
+    """Any JSON Brainplug understands on its own: ChatGPT, Claude, Gemini, the extension's capture file,
+    Day One, Roam, Gemini CLI. (Telegram, Discord, Slack, Google Keep and LM Studio need to know where
+    the file was, or the rest of the export: ``load`` reads those.)"""
     if isinstance(data, dict) and data.get("format") == "brainplug-capture":
         return parse_capture(data)
+    if _is_dayone(data):
+        return parse_dayone(data)
+    if _is_gemini_cli(data):
+        return parse_gemini_cli(data)
     if isinstance(data, list) and data:
         sample = next((c for c in data if isinstance(c, dict)), {})
         if "mapping" in sample:
@@ -738,8 +782,10 @@ def parse_json(data: Any) -> list[Item]:
             return parse_claude(data)
         if any(_is_gemini(e) for e in data[:50]):
             return parse_gemini(data)
-    raise ValueError("Unknown JSON: expected conversations.json from ChatGPT or Claude, "
-                     "MyActivity.json from Gemini (Google Takeout) or a Brainplug capture file.")
+        if _is_roam(data):
+            return parse_roam(data)
+    raise ValueError("Unknown JSON: expected an export from ChatGPT, Claude, Gemini, Telegram, Discord, Slack, "
+                     "Google Keep, Day One or Roam, or a Brainplug capture file.")
 
 
 # --------------------------------------------------------------------------- #
@@ -842,6 +888,499 @@ def whatsapp_items(chats: list[_WhatsChat], me: set[str]) -> list[Item]:
 
 
 # --------------------------------------------------------------------------- #
+# messages: Telegram, Discord and Slack (only what you sent, one item per chat and day)
+# --------------------------------------------------------------------------- #
+def _local_day(when: datetime) -> str:
+    return when.astimezone().strftime("%Y-%m-%d")
+
+
+def chat_days(source: str, key: str, title: str, rows: list[tuple[datetime, bool, str]]) -> list[Item]:
+    """One item per chat and day, holding the messages you sent (``rows``: when, yours?, text)."""
+    days: dict[str, dict] = {}
+    for when, mine, text in sorted(rows, key=lambda r: r[0]):
+        day = days.setdefault(_local_day(when), {"mine": [], "total": 0})
+        day["total"] += 1
+        if mine and text.strip():
+            day["mine"].append((when, re.sub(r"https?://\S+", " ", text)))
+    items = []
+    for date, day in days.items():
+        text = "\n".join(t for _, t in day["mine"]).strip()
+        if len(text.split()) < WA_MIN_WORDS:
+            continue
+        items.append(Item(
+            id=f"{source}:{key}:{date}", title=title, created=day["mine"][0][0], source=source, kind="message",
+            text=text[:MAX_NOTE_BYTES], parts=[w for w, _ in day["mine"]], size=day["total"],
+        ))
+    return items
+
+
+_TG_CHAT = re.compile(r"^(?:\w+_(?:chat|group|supergroup|channel)|saved_messages)$")
+_TG_LOCAL = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$")
+
+
+def _is_telegram(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    chats = data.get("chats")
+    if isinstance(chats, dict) and isinstance(chats.get("list"), list):
+        return True  # "Export Telegram data": the whole account
+    return isinstance(data.get("messages"), list) and bool(_TG_CHAT.match(str(data.get("type") or "")))
+
+
+def _tg_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):  # plain text and formatted pieces (links, bold…)
+        return "".join(v if isinstance(v, str) else str(v.get("text") or "") if isinstance(v, dict) else ""
+                       for v in value)
+    return ""
+
+
+def _tg_when(msg: dict) -> datetime | None:
+    stamp = str(msg.get("date_unixtime") or "")
+    if stamp.isdigit():
+        return _from_epoch(int(stamp))
+    m = _TG_LOCAL.match(str(msg.get("date") or ""))
+    try:
+        return datetime(*map(int, m.groups())).astimezone() if m else None  # older exports: local time
+    except (ValueError, OSError):
+        return None
+
+
+def read_telegram(data: dict) -> tuple[list[dict], set[str]]:
+    """The chats in a Telegram JSON export, and your own id when the export says it ("user123")."""
+    found = []
+    if _is_telegram(data) and isinstance(data.get("chats"), dict):
+        found = [c for c in data["chats"]["list"] if isinstance(c, dict)]
+        left = data.get("left_chats")
+        found += [c for c in (left.get("list") or [] if isinstance(left, dict) else []) if isinstance(c, dict)]
+    elif _is_telegram(data):
+        found = [data]
+    me = data.get("personal_information") if isinstance(data.get("personal_information"), dict) else {}
+    ids = {f"user{me['user_id']}"} if me.get("user_id") not in (None, "") else set()
+    chats = []
+    for chat in found:
+        rows = []
+        for msg in chat.get("messages") or []:
+            if not isinstance(msg, dict) or msg.get("type") != "message":
+                continue  # service lines: joined, pinned, calls…
+            when = _tg_when(msg)
+            if when is None:
+                continue
+            text = "" if msg.get("forwarded_from") else _tg_text(msg.get("text"))  # forwarded: not your words
+            rows.append((when, str(msg.get("from_id") or ""), str(msg.get("from") or ""), text))
+        kind = str(chat.get("type") or "")
+        chats.append({"id": str(chat.get("id") if chat.get("id") is not None else ""), "type": kind, "rows": rows,
+                      "name": str(chat.get("name") or "") or ("Saved Messages" if kind == "saved_messages" else "Telegram")})
+    return chats, ids
+
+
+def telegram_me(chats: list[dict], ids: set[str], names: set[str]) -> tuple[set[str], set[str], str]:
+    """Who is "you": (Telegram ids, lower-cased names, how it was told); empty when it cannot be told."""
+    if ids:
+        return ids, set(), "export"
+    if names:
+        return set(), names, "given"
+    found: set[str] = set()
+    for chat in chats:
+        senders = {r[1] for r in chat["rows"] if r[1]}
+        if chat["type"] == "saved_messages" and len(senders) == 1:
+            found |= senders  # notes to yourself
+        elif chat["type"] == "personal_chat" and chat["id"]:  # a 1:1 chat has the other person's id
+            other = f"user{chat['id']}"
+            if other in senders and len(senders) == 2:
+                found |= senders - {other}
+    if len(found) == 1:
+        return found, set(), "chats"
+    seen: Counter = Counter()
+    for chat in chats:
+        seen.update({r[1] for r in chat["rows"] if r[1]})
+    every = [s for s, n in seen.items() if n == len(chats)]
+    if len(chats) >= 2 and len(every) == 1:  # you are the one who is in every chat
+        return {every[0]}, set(), "chats"
+    return set(), set(), ""
+
+
+def telegram_items(chats: list[dict], ids: set[str], names: set[str]) -> list[Item]:
+    items = []
+    for chat in chats:
+        rows = [(w, (sid in ids or name.lower() in names), text) for w, sid, name, text in chat["rows"]]
+        items += chat_days("telegram", chat["id"] or chat["name"], chat["name"], rows)
+    return items
+
+
+_DISCORD = re.compile(r"(?:^|/)messages/c?(\d+)/(messages\.json|messages\.csv|channel\.json)$", re.I)
+_DISCORD_INDEX = re.compile(r"(?:^|/)messages/index\.json$", re.I)
+_DISCORD_MARKUP = re.compile(r"<(?:@[!&]?\d+|#\d+|a?:\w+:\d+)>")
+
+
+def discord_rows(data: Any) -> list[tuple[datetime, str]]:
+    """The messages in one channel of a Discord data package: all of them are yours."""
+    rows = []
+    for msg in data if isinstance(data, list) else []:
+        if not isinstance(msg, dict):
+            continue
+        when = parse_date(msg.get("Timestamp", msg.get("timestamp")))
+        text = _DISCORD_MARKUP.sub(" ", str(msg.get("Contents", msg.get("contents")) or ""))
+        if when is not None:
+            rows.append((when, text))
+    return rows
+
+
+def read_csv(text: str) -> list[dict]:
+    """A CSV file with a header row, as a list of dicts (quoted fields may hold commas and line breaks)."""
+    import csv
+    import io
+    rows: list[dict] = []
+    try:
+        for row in csv.DictReader(io.StringIO(text.lstrip("\ufeff"), newline="")):
+            rows.append(row)
+    except csv.Error:
+        pass  # a damaged file: keep what was read
+    return rows
+
+
+_SLACK_DAY = re.compile(r"(?:^|/)([^/]+)/(\d{4}-\d{2}-\d{2})\.json$")
+_SLACK_KEEP = {"thread_broadcast", "me_message", "file_share"}
+
+
+def _is_slack_users(data: Any) -> bool:
+    sample = next((u for u in data if isinstance(u, dict)), None) if isinstance(data, list) else None
+    return bool(sample) and "id" in sample and ("profile" in sample or "real_name" in sample)
+
+
+def _is_slack_day(data: Any) -> bool:
+    return isinstance(data, list) and any(isinstance(m, dict) and "ts" in m for m in data[:20])
+
+
+def _slack_text(text: Any) -> str:
+    text = re.sub(r"<(?:https?|mailto):[^>|]*\|([^>]+)>", r"\1", str(text or ""))  # a link keeps its label
+    text = re.sub(r"<#\w+\|([^>]+)>", r"#\1", text)  # a channel keeps its name
+    text = re.sub(r"<[^>]+>", " ", text)  # people and bare links
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
+def slack_rows(data: list) -> list[tuple[datetime, str, str]]:
+    """Messages in one channel and day of a Slack export: (when, user id, text), everyone's."""
+    rows = []
+    for msg in data:
+        if not isinstance(msg, dict) or msg.get("bot_id") or msg.get("type", "message") != "message":
+            continue
+        if msg.get("subtype") and msg["subtype"] not in _SLACK_KEEP:
+            continue  # joins, leaves, topic changes…
+        try:
+            when = _from_epoch(float(msg.get("ts")))
+        except (TypeError, ValueError):
+            continue
+        if when is not None:
+            rows.append((when, str(msg.get("user") or ""), _slack_text(msg.get("text"))))
+    return rows
+
+
+def slack_me(users: list[dict], emails: list[str], names: set[str]) -> set[str]:
+    """Your Slack user ids, from your email or your name; empty when neither is given or found."""
+    emails_low = {e.lower() for e in emails}
+    ids = set()
+    for u in users:
+        profile = u.get("profile") if isinstance(u.get("profile"), dict) else {}
+        said = {str(v).strip().lower() for v in (u.get("name"), u.get("real_name"), profile.get("real_name"),
+                                                  profile.get("display_name")) if v}
+        if str(profile.get("email") or "").lower() in emails_low or said & names:
+            ids.add(str(u.get("id")))
+    return ids
+
+
+def slack_title(folder: str) -> str:
+    if re.match(r"^D[A-Z0-9]{6,}$", folder):
+        return "Slack · direct message"
+    if folder.startswith("mpdm-"):
+        return "Slack · group message"
+    return f"#{folder}"
+
+
+# --------------------------------------------------------------------------- #
+# notes from other apps: Evernote, Google Keep, Day One, Kindle and Roam
+# --------------------------------------------------------------------------- #
+def _field(block: str, tag: str) -> str:
+    m = re.search(rf"<{tag}>(.*?)</{tag}>", block, re.S)
+    return m.group(1) if m else ""
+
+
+def _enex_date(value: str) -> datetime | None:
+    m = re.match(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$", value.strip())
+    try:
+        return datetime(*map(int, m.groups()), tzinfo=timezone.utc) if m else None
+    except ValueError:
+        return None
+
+
+def enex_note(block: str) -> Item | None:
+    """One <note> of an Evernote export (.enex)."""
+    block = re.sub(r"<resource>.*?</resource>", " ", block, flags=re.S)  # attached files
+    attributes = _field(block, "note-attributes")
+    if "<source-url>" in attributes or "<source>web.clip" in attributes:
+        return None  # a web page clipped into Evernote: someone else's words
+    title = _squash(html.unescape(_field(block, "title")))
+    content = re.sub(r"^\s*<!\[CDATA\[|\]\]>\s*$", "", _field(block, "content"))
+    text = _squash(re.sub(r"https?://\S+", " ", _html_to_text(content)))
+    if len(text.split()) < 3:
+        return None
+    created = _enex_date(_field(block, "created")) or _enex_date(_field(block, "updated"))
+    if created is None:
+        return None
+    tags = {_squash(html.unescape(t)) for t in re.findall(r"<tag>(.*?)</tag>", block, re.S)}
+    return Item(id=f"evernote:{created:%Y%m%dT%H%M%S}:{title}", title=title or "Untitled", created=created,
+                source="evernote", kind="note", text=text[:MAX_NOTE_BYTES], tags=sorted(t for t in tags if t))
+
+
+def load_enex(path: Path) -> list[Item]:
+    """Every note in an Evernote export, read a piece at a time (attachments can make it large)."""
+    items: list[Item] = []
+    buf = ""
+    with open(path, encoding="utf-8", errors="ignore") as fh:
+        while chunk := fh.read(1 << 20):
+            buf += chunk
+            while True:
+                start = buf.find("<note>")
+                if start < 0:
+                    buf = buf[-8:]
+                    break
+                end = buf.find("</note>", start)
+                if end < 0:
+                    buf = buf[start:]
+                    break
+                note = enex_note(buf[start + 6:end])
+                if note:
+                    items.append(note)
+                buf = buf[end + 7:]
+    return items
+
+
+def _is_keep(data: Any) -> bool:
+    return (isinstance(data, dict) and ("textContent" in data or "listContent" in data)
+            and ("userEditedTimestampUsec" in data or "createdTimestampUsec" in data))
+
+
+def parse_keep(data: dict, where: str) -> Item | None:
+    """One Google Keep note from Google Takeout (Keep/<note>.json)."""
+    if data.get("isTrashed") is True:
+        return None
+    lines = [str(data.get("textContent") or "")]
+    lines += [str(e.get("text") or "") for e in data.get("listContent") or [] if isinstance(e, dict)]
+    plain = re.sub(r"https?://\S+", " ", "\n".join(lines))
+    text = _squash(plain)
+    if len(text.split()) < 3:
+        return None
+    usec = data.get("createdTimestampUsec") or data.get("userEditedTimestampUsec")
+    try:
+        created = _from_epoch(int(usec) / 1_000_000)
+    except (TypeError, ValueError):
+        created = None
+    if created is None:
+        return None
+    labels = {_squash(str(l.get("name") or "")) for l in data.get("labels") or [] if isinstance(l, dict)}
+    first = next((_squash(line) for line in plain.splitlines() if line.strip()), "")
+    title = _squash(str(data.get("title") or "")) or first[:70] + ("…" if len(first) > 70 else "")
+    return Item(id=f"keep:{where}", title=title, created=created, source="keep", kind="note",
+                text=text[:MAX_NOTE_BYTES], tags=sorted(l for l in labels if l))
+
+
+def _is_dayone(data: Any) -> bool:
+    return (isinstance(data, dict) and isinstance(data.get("entries"), list)
+            and any(isinstance(e, dict) and "creationDate" in e for e in data["entries"][:5]))
+
+
+def parse_dayone(data: dict) -> list[Item]:
+    """A Day One journal exported as JSON: one item per entry."""
+    items = []
+    for entry in data["entries"]:
+        if not isinstance(entry, dict):
+            continue
+        raw = re.sub(r"\\([\\`*_{}\[\]()#+\-.!>|])", r"\1", str(entry.get("text") or ""))  # Day One escapes Markdown
+        text, links, tags = clean_markdown(raw)
+        created = parse_date(entry.get("creationDate"))
+        if len(text.split()) < 3 or created is None:
+            continue
+        first = clean_markdown(next((l for l in raw.splitlines() if l.strip()), ""))[0]
+        title = first[:70] + ("…" if len(first) > 70 else "")
+        extra = [str(t) for t in entry.get("tags") or [] if isinstance(t, str) and t.strip()]
+        key = entry.get("uuid") or f"{created.astimezone(timezone.utc):%Y%m%dT%H%M%S}"
+        items.append(Item(id=f"dayone:{key}", title=title or "Day One",
+                          created=created, source="dayone", kind="note", text=text, links=links,
+                          tags=sorted({*tags, *extra})))
+    return items
+
+
+_KINDLE_NAME = re.compile(r"^my clippings.*\.txt$", re.I)
+_KINDLE_META = re.compile(r"^- .+\|.*\d{4}")
+
+
+def looks_like_kindle(text: str, name: str = "") -> bool:
+    if _KINDLE_NAME.match(name):
+        return True
+    blocks = text[:20000].split("==========")
+    return sum(1 for b in blocks if len(b.strip().splitlines()) >= 2
+               and _KINDLE_META.match(b.strip().splitlines()[1].strip())) >= 2
+
+
+def parse_kindle(text: str) -> list[Item]:
+    """Kindle's My Clippings.txt: your highlights and notes, one item per book and day."""
+    books: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
+    for block in text.replace("\ufeff", "").split("=========="):
+        lines = [line.strip() for line in block.strip().splitlines()]
+        if len(lines) < 3 or not lines[1].startswith("-"):
+            continue
+        body = " ".join(line for line in lines[2:] if line)
+        when = parse_date(lines[1].rsplit("|", 1)[-1])
+        if not body or when is None:
+            continue  # bookmarks have no text
+        rows = books.setdefault((lines[0], when.strftime("%Y-%m-%d")), [])
+        if rows and (rows[-1][1] in body or body in rows[-1][1]):  # a highlight you made longer comes again
+            if len(body) > len(rows[-1][1]):
+                rows[-1] = (rows[-1][0], body)
+            continue
+        rows.append((when, body))
+    items = []
+    for (book, date), rows in books.items():
+        body = "\n".join(t for _, t in rows)
+        if len(body.split()) < 3:
+            continue
+        items.append(Item(id=f"kindle:{book}:{date}", title=book, created=rows[0][0], source="kindle", kind="note",
+                          text=body[:MAX_NOTE_BYTES], parts=[w for w, _ in rows], size=len(rows)))
+    return items
+
+
+def _is_roam(data: Any) -> bool:
+    pages = [p for p in data[:20] if isinstance(p, dict)] if isinstance(data, list) else []
+    return bool(pages) and all("title" in p for p in pages) and any(
+        isinstance(p.get("children"), list) or "create-time" in p for p in pages)
+
+
+def _roam_blocks(blocks: Any, lines: list[str], times: list[float]) -> None:
+    for block in blocks if isinstance(blocks, list) else []:
+        if not isinstance(block, dict):
+            continue
+        if str(block.get("string") or "").strip():
+            lines.append(str(block["string"]))
+        if isinstance(block.get("create-time"), (int, float)) and block["create-time"] > 0:
+            times.append(block["create-time"])
+        _roam_blocks(block.get("children"), lines, times)
+
+
+def parse_roam(data: list) -> list[Item]:
+    """A Roam Research graph exported as JSON: one item per page."""
+    items = []
+    for page in data:
+        if not isinstance(page, dict):
+            continue
+        lines: list[str] = []
+        times: list[float] = []
+        _roam_blocks(page.get("children"), lines, times)
+        raw = re.sub(r"\(\([\w-]+\)\)", " ", "\n".join(lines))  # block references
+        raw = re.sub(r"#\[\[([^\]]+)\]\]", r"[[\1]]", raw)  # #[[a tag with spaces]]
+        text, links, tags = clean_markdown(raw)
+        if len(text.split()) < 3:
+            continue
+        title = _squash(str(page.get("title") or ""))
+        stamp = next((t for t in (page.get("create-time"), min(times) if times else None, page.get("edit-time"))
+                      if isinstance(t, (int, float)) and t > 0), None)
+        created = (_from_epoch(stamp / 1000) if stamp else None) or parse_date(re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1", title))
+        if created is None:
+            continue
+        items.append(Item(id=f"roam:{page.get('uid') or title}", title=title or "Untitled", created=created,
+                          source="roam", kind="note", text=text, links=links, tags=sorted(set(tags))))
+    return items
+
+
+# --------------------------------------------------------------------------- #
+# AI chats kept on this computer: Gemini CLI and LM Studio (what you typed)
+# --------------------------------------------------------------------------- #
+_SLASH = re.compile(r"^/\w+(?:\s+\S+){0,2}$")  # /quit, /chat save x: commands, not words
+
+
+def _is_gemini_cli(data: Any) -> bool:
+    if isinstance(data, dict):  # chats/session-….json
+        return "sessionId" in data and isinstance(data.get("messages"), list)
+    return (isinstance(data, list) and bool(data)  # logs.json
+            and all(isinstance(e, dict) and "sessionId" in e and "message" in e for e in data[:5]))
+
+
+def _parts_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        content = [content]
+    return "\n".join(str(p.get("text") or "") for p in content if isinstance(p, dict)) if isinstance(content, list) else ""
+
+
+def parse_gemini_cli(data: Any) -> list[Item]:
+    """Gemini CLI's logs.json or one of its saved chats: one item per session, with what you typed."""
+    if isinstance(data, dict):
+        rows = [(data.get("sessionId"), m.get("timestamp"), m.get("type"), _parts_text(m.get("content")))
+                for m in data["messages"] if isinstance(m, dict)]
+    else:
+        rows = [(e.get("sessionId"), e.get("timestamp"), e.get("type"), str(e.get("message") or ""))
+                for e in data if isinstance(e, dict)]
+    sessions: dict[str, dict] = {}
+    for sid, when, kind, text in rows:
+        session = sessions.setdefault(str(sid or ""), {"mine": [], "answers": 0})
+        if kind == "user":
+            text, when = _typed(text), parse_date(when)
+            if text and when is not None and not _SLASH.match(text):
+                session["mine"].append((when, text))
+        elif kind in ("gemini", "model"):
+            session["answers"] += 1
+    items = []
+    for sid, session in sessions.items():
+        mine = sorted(session["mine"], key=lambda m: m[0])
+        if not mine:
+            continue
+        first = _squash(mine[0][1])
+        items.append(Item(
+            id=f"geminicli:{sid}", title=first[:70] + ("…" if len(first) > 70 else ""), created=mine[0][0],
+            source="geminicli", kind="chat", text="\n".join(t for _, t in mine), parts=[w for w, _ in mine],
+            msgs=[t for _, t in mine], size=len(mine) + session["answers"],
+        ))
+    return items
+
+
+def _is_lmstudio(data: Any) -> bool:
+    return isinstance(data, dict) and isinstance(data.get("messages"), list) and "createdAt" in data
+
+
+def _lm_message(msg: Any) -> tuple[str, str]:
+    """(role, text) of an LM Studio message, in its newer shape (versions) or its older one."""
+    if not isinstance(msg, dict):
+        return "", ""
+    versions = msg.get("versions")
+    if isinstance(versions, list) and versions:
+        pick = msg.get("currentlySelected")
+        msg = versions[pick] if isinstance(pick, int) and 0 <= pick < len(versions) else versions[0]
+        if not isinstance(msg, dict):
+            return "", ""
+    return str(msg.get("role") or ""), _parts_text(msg.get("content"))
+
+
+def parse_lmstudio(data: dict, where: str) -> list[Item]:
+    """One LM Studio conversation (…conversation.json): what you typed."""
+    stamp = data.get("createdAt")
+    created = _from_epoch(stamp / 1000) if isinstance(stamp, (int, float)) and stamp > 0 else parse_date(stamp)
+    mine, total = [], 0
+    for msg in data["messages"]:
+        role, text = _lm_message(msg)
+        total += role in ("user", "assistant")
+        text = _typed(text) if role == "user" else ""
+        if text:
+            mine.append(text)
+    if not mine or created is None:
+        return []
+    first = _squash(mine[0])
+    title = _squash(str(data.get("name") or "")) or first[:70] + ("…" if len(first) > 70 else "")
+    return [Item(id=f"lmstudio:{where.rsplit('/', 1)[-1]}", title=title, created=created, source="lmstudio",
+                 kind="chat", text="\n".join(mine), parts=[created] * len(mine), msgs=mine, size=total)]
+
+
+# --------------------------------------------------------------------------- #
 # documents: Word and PDF
 # --------------------------------------------------------------------------- #
 def parse_docx(path: Path, rel: Path) -> Item | None:
@@ -898,15 +1437,26 @@ def parse_pdf(path: Path, rel: Path) -> Item | None:
 # --------------------------------------------------------------------------- #
 # entry point: files, folders and ZIPs
 # --------------------------------------------------------------------------- #
-_ZIP_KEEP = NOTE_SUFFIXES | {".mbox", ".zip", ".docx", ".pdf", ".json", ".html"}
+_ZIP_KEEP = NOTE_SUFFIXES | {".mbox", ".zip", ".docx", ".pdf", ".json", ".html", ".csv", ".enex", ".textpack"}
+_JSON_WANTED = re.compile(
+    r"(?:^|/)(?:conversations|result|users|logs)\.json$"  # ChatGPT and Claude, Telegram, Slack, Gemini CLI
+    r"|(?:^|/)messages/(?:index|c?\d+/(?:messages|channel))\.json$"  # Discord
+    r"|(?:^|/)[^/]+/\d{4}-\d{2}-\d{2}\.json$"  # Slack: one file per channel and day
+    r"|(?:^|/)keep/[^/]+\.json$"  # Google Keep, in Google Takeout
+    r"|(?:^|/)chats/session-[^/]*\.json$|\.conversation\.json$"  # Gemini CLI, LM Studio
+    r"|^[^/]+\.json$")  # at the top of a folder or ZIP: Day One, Roam
 
 
 def _wanted_json(rel: str) -> bool:
     """Inside folders and ZIPs only JSON files that are clearly exports are read."""
     low = rel.lower()
     name = low.rsplit("/", 1)[-1]
-    return (name == "conversations.json" or "brainplug" in name
-            or (("gemini" in low or "bard" in low) and "activ" in name))
+    return ("brainplug" in name or (("gemini" in low or "bard" in low) and "activ" in name)
+            or bool(_JSON_WANTED.search(low)))
+
+
+def _wanted_csv(rel: str) -> bool:
+    return bool(_DISCORD.search(rel.lower()))
 
 
 class _Loader:
@@ -917,15 +1467,60 @@ class _Loader:
         self.pdf = pdf
         self.notes = notes if notes is not None else []
         self.chats: list[_WhatsChat] = []
+        self.telegram_chats: list[dict] = []
+        self.telegram_ids: set[str] = set()
+        self.discord_rows: dict[str, list[tuple[datetime, str]]] = {}
+        self.discord_names: dict[str, str] = {}  # from each channel's channel.json
+        self.discord_index: dict[str, str] = {}  # from messages/index.json, when a channel has no name of its own
+        self.slack_users: list[dict] = []
+        self.slack_days: dict[str, list[tuple[datetime, str, str]]] = {}
 
-    def json(self, path: Path, strict: bool) -> list[Item]:
+    def json(self, path: Path, rel: Path, strict: bool) -> list[Item]:
         try:
             with open(path, encoding="utf-8") as fh:
-                return parse_json(json.load(fh))
+                return self.route(json.load(fh), rel.as_posix())
         except (ValueError, UnicodeDecodeError):
             if strict:
                 raise
             return []
+
+    def route(self, data: Any, where: str) -> list[Item]:
+        """JSON whose meaning depends on where it was (Discord, Slack, Keep) or on the rest of the
+        export (who you are in Telegram and Slack) is kept until everything has been read."""
+        low = where.lower()
+        m = _DISCORD.search(low)
+        if m:
+            if m.group(2) == "channel.json" and isinstance(data, dict):
+                guild = data.get("guild") if isinstance(data.get("guild"), dict) else {}
+                name = str(data.get("name") or "")
+                if name:
+                    self.discord_names.setdefault(m.group(1), f"{name} in {guild['name']}" if guild.get("name") else name)
+            elif m.group(2) == "messages.json":
+                self.discord_rows.setdefault(m.group(1), []).extend(discord_rows(data))
+            return []
+        if _DISCORD_INDEX.search(low) and isinstance(data, dict):
+            for key, name in data.items():
+                if name:
+                    self.discord_index[str(key)] = re.sub(r"#0$", "", str(name))
+            return []
+        if low.rsplit("/", 1)[-1] == "users.json" and _is_slack_users(data):
+            self.slack_users += [u for u in data if isinstance(u, dict)]
+            return []
+        m = _SLACK_DAY.search(where)
+        if m and _is_slack_day(data):
+            self.slack_days.setdefault(m.group(1), []).extend(slack_rows(data))
+            return []
+        if _is_telegram(data):
+            chats, ids = read_telegram(data)
+            self.telegram_chats += chats
+            self.telegram_ids |= ids
+            return []
+        if _is_keep(data):
+            item = parse_keep(data, where)
+            return [item] if item else []
+        if _is_lmstudio(data):
+            return parse_lmstudio(data, where)
+        return parse_json(data)
 
     def zip(self, path: Path) -> list[Item]:
         depth = getattr(self, "_zip_depth", 0)
@@ -975,7 +1570,7 @@ class _Loader:
                     if info.is_dir() or suffix not in _ZIP_KEEP:
                         continue
                     low = info.filename.lower()
-                    if (suffix == ".json" and not _wanted_json(low)) or \
+                    if (suffix == ".json" and not _wanted_json(low)) or (suffix == ".csv" and not _wanted_csv(low)) or \
                             (suffix == ".html" and not ("gemini" in low and "activ" in low)):
                         continue
                     why = None
@@ -1049,7 +1644,16 @@ class _Loader:
              hint: str = "") -> list[Item]:
         suffix = path.suffix.lower()
         if suffix == ".json":
-            return self.json(path, strict=not inside) if (not inside or _wanted_json(rel.as_posix())) else []
+            return self.json(path, rel, strict=not inside) if (not inside or _wanted_json(rel.as_posix())) else []
+        if suffix == ".csv":
+            m = _DISCORD.search(rel.as_posix().lower())
+            if m:  # an older Discord data package
+                self.discord_rows.setdefault(m.group(1), []).extend(discord_rows(read_csv(_read_all(path))))
+            return []
+        if suffix == ".enex":
+            return load_enex(path)
+        if suffix == ".textpack":  # a TextBundle in a ZIP
+            return self.zip(path)
         if suffix == ".html":
             low = rel.as_posix().lower()
             return parse_gemini_html(_read_all(path)) if (not inside or ("gemini" in low and "activ" in low)) else []
@@ -1071,6 +1675,8 @@ class _Loader:
         if suffix in NOTE_SUFFIXES:
             if suffix == ".txt":
                 text = _read_all(path)
+                if looks_like_kindle(text, path.name):
+                    return parse_kindle(text)
                 if looks_like_whatsapp(text):
                     m = _WA_NAME.search(path.stem) or _WA_NAME.search(hint)
                     name = (m.group(1).strip() if m else "") or (hint if path.stem == "_chat" else path.stem)
@@ -1104,6 +1710,42 @@ class _Loader:
                 'to change it, give your name in “Who you are” or with --me).')
         return whatsapp_items(self.chats, me)
 
+    def telegram(self) -> list[Item]:
+        if not self.telegram_chats:
+            return []
+        ids, names, how = telegram_me(self.telegram_chats, self.telegram_ids, self.names)
+        if not how:
+            seen = sorted({r[2] for c in self.telegram_chats for r in c["rows"] if r[2]})[:6]
+            self.notes.append(
+                "Telegram: unsure: could not tell which sender is you, so those chats were skipped. "
+                f'Give your name as it appears in the chats in “Who you are” or with --me (seen: {", ".join(seen)}).')
+            return []
+        if how == "chats":
+            sender = next((r[2] for c in self.telegram_chats for r in c["rows"] if r[1] in ids and r[2]), sorted(ids)[0])
+            self.notes.append(f"Telegram: kept the messages written by {sender} (detected from the chats; "
+                              "to change it, give your name in “Who you are” or with --me).")
+        return telegram_items(self.telegram_chats, ids, names)
+
+    def discord(self) -> list[Item]:
+        items = []
+        for channel, rows in self.discord_rows.items():
+            name = self.discord_names.get(channel) or self.discord_index.get(channel) or "Discord"
+            items += chat_days("discord", channel, name, [(w, True, t) for w, t in rows])
+        return items
+
+    def slack(self) -> list[Item]:
+        if not self.slack_days:
+            return []
+        ids = slack_me(self.slack_users, self.emails, self.names)
+        if not ids:
+            self.notes.append("Slack: an export holds everyone's messages, so those channels were skipped: give "
+                              "your email or your name as shown in Slack in “Who you are” or with --me.")
+            return []
+        items = []
+        for folder, rows in self.slack_days.items():
+            items += chat_days("slack", folder, slack_title(folder), [(w, u in ids, t) for w, u, t in rows])
+        return items
+
 
 def _read_all(path: Path) -> str:
     with open(path, "rb") as fh:
@@ -1131,7 +1773,7 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
             found += loader.folder(path, skip=nested)
         else:
             found += loader.file(path, Path(path.name))
-    found += loader.whatsapp()
+    found += loader.whatsapp() + loader.telegram() + loader.discord() + loader.slack()
     items: dict[str, Item] = {}
     for item in found:
         old = items.get(item.id)
@@ -1149,9 +1791,17 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
             items[item.id] = item
         elif item.words > old.words:
             items[item.id] = item  # an older and a newer export of the same thread
-    left_out, left_out_sources = _exclusions(paths)
-    return sorted((i for i in items.values() if i.id not in left_out and i.source not in left_out_sources),
-                  key=lambda i: i.created)
+    rules = _exclusions(paths)
+    kept = sorted((mask_secrets(i) for i in items.values() if not rules.leaves_out(i)), key=lambda i: i.created)
+    return kept
+
+
+def mask_secrets(item: Item) -> Item:
+    """Keys, tokens and private keys pasted anywhere are replaced by [secret] before anything else sees them."""
+    if not (SECRET.search(item.text) or SECRET.search(item.title)):
+        return item
+    return replace(item, title=SECRET.sub("[secret]", item.title), text=SECRET.sub("[secret]", item.text),
+                   msgs=[SECRET.sub("[secret]", m) for m in item.msgs])
 
 
 def topic_names_in(paths: Iterable) -> list[tuple[str, list[str]]]:
@@ -1166,22 +1816,48 @@ def topic_names_in(paths: Iterable) -> list[tuple[str, list[str]]]:
     return out
 
 
-def _exclusions(paths: list) -> tuple[set[str], set[str]]:
+@dataclass
+class Rules:
+    """What to leave out of the brain: items, whole apps, folders, and anything that mentions a word."""
+
+    ids: set[str] = field(default_factory=set)
+    sources: set[str] = field(default_factory=set)
+    folders: set[str] = field(default_factory=set)  # lower-cased, relative to the folder you passed
+    words: set[str] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        self._words = None
+
+    def leaves_out(self, item: Item) -> bool:
+        if item.id in self.ids or item.source in self.sources:
+            return True
+        where = item.id.partition(":")[2].lower()
+        if any(where.startswith(f + "/") for f in self.folders):
+            return True
+        if self.words and self._words is None:
+            self._words = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in sorted(self.words)) + r")(?!\w)", re.I)
+        return bool(self.words) and bool(self._words.search(f"{item.title}\n{item.text}"))
+
+
+def _exclusions(paths: list) -> Rules:
     """What the person asked to leave out (Brainplug/Excluded.md in a vault you pass)."""
-    from .memory import exclusions  # here: memory does not depend on this module
-    ids: set[str] = set()
-    names: set[str] = set()
+    from .memory import exclusion_rules  # here: memory does not depend on this module
+    rules = Rules()
     for raw in paths:
         root = Path(raw).expanduser()
         if root.is_dir():
             for note in [*root.glob("Brainplug/Excluded.md"), *root.glob("*/Brainplug/Excluded.md")]:
                 vault = note.parent.parent
-                more_ids, more_names = exclusions(vault)
-                ids |= more_ids
-                names |= more_names
+                found = exclusion_rules(vault)
+                rules.ids |= found["ids"]
+                rules.sources |= found["sources"]
+                rules.words |= {w.lower() for w in found["words"]}
+                folders = {f.strip("/").lower() for f in found["folders"] if f.strip("/")}
+                rules.folders |= folders
                 if vault != root:  # the vault is a folder inside what you passed: its notes' ids say so
-                    ids |= {f"{s}:{vault.name}/{rest}" for s, _, rest in (i.partition(":") for i in more_ids)}
-    return ids, names
+                    rules.ids |= {f"{s}:{vault.name}/{rest}" for s, _, rest in (i.partition(":") for i in found["ids"])}
+                    rules.folders |= {f"{vault.name.lower()}/{f}" for f in folders}
+    return rules
 
 
 def _same(text: str) -> str:

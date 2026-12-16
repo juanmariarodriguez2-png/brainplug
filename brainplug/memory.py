@@ -94,7 +94,10 @@ def profile(vault: str | Path) -> str:
     path = brain_dir(vault) / PROFILE
     if not path.exists():
         return ""
-    _, body = _split(path.read_text(encoding="utf-8", errors="ignore"))
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    if _private(text):
+        return ""  # they marked it private: it is not given to assistants
+    _, body = _split(text)
     if TEMPLATE_MARK in body:
         filled = [l for l in body.splitlines() if re.match(r"^- [^:]+:\s*\S", l)]
         if not filled:
@@ -102,6 +105,14 @@ def profile(vault: str | Path) -> str:
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     lines = [l.rstrip() for l in body.splitlines() if l.strip() and not re.match(r"^- [^:]+:\s*$", l)]
     return "\n".join(lines).strip()
+
+
+def profile_private(vault: str | Path) -> bool:
+    """Their "About me" note is marked private, so assistants are not given it."""
+    try:
+        return _private((brain_dir(vault) / PROFILE).read_text(encoding="utf-8", errors="ignore"))
+    except OSError:
+        return False
 
 
 def _safe(name: str, limit: int = 70) -> str:
@@ -155,13 +166,20 @@ def remember(vault: str | Path, text: str, title: str = "", kind: str = "note", 
             n += 1
 
 
+def _private(text: str) -> bool:
+    from .sources import note_is_private  # here: memory does not depend on that module
+    return note_is_private(text)
+
+
 def memories(vault: str | Path) -> list[dict]:
-    """Every memory that has not been archived, newest first."""
+    """Every memory that has not been archived, newest first. Notes marked private are left out:
+    they are never given to an assistant."""
     folder = brain_dir(vault) / MEMORY
     out = []
     for path in sorted(folder.glob("*.md")) if folder.exists() else []:
-        meta, body = _split(path.read_text(encoding="utf-8", errors="ignore"))
-        if meta.get("archived", "").lower() == "true":
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        meta, body = _split(text)
+        if meta.get("archived", "").lower() == "true" or _private(text):
             continue
         body = re.sub(r"^# .*\n+", "", body, count=1).strip()
         pinned = meta.get("pinned", "").lower()
@@ -240,35 +258,49 @@ kind: brainplug-exclusions
 # Left out of Brainplug
 
 Everything listed here stays out of your brain: the map, search and what assistants read.
-Delete a line to bring it back.
+Delete a line to bring it back. Besides single items, a line can leave out a whole app
+(- source: `whatsapp`), a folder of your vault (- folder: `Journal/Health`) or everything
+that mentions a word or a name (- word: `divorce`).
 
 """
-_EXCLUDED_LINE = re.compile(r"^\s*[-*]\s+(source:\s*)?`([^`]+)`")
+_EXCLUDED_LINE = re.compile(r"^\s*[-*]\s+(?:(source|folder|word):\s*)?`([^`]+)`")
+
+
+def exclusion_rules(vault: str | Path) -> dict[str, set[str]]:
+    """Everything ``Brainplug/Excluded.md`` leaves out: item ids, sources, folders and words."""
+    path = brain_dir(vault) / EXCLUDED
+    found: dict[str, set[str]] = {"ids": set(), "sources": set(), "folders": set(), "words": set()}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = _EXCLUDED_LINE.match(line)
+            if m and m.group(2).strip():
+                found[{"source": "sources", "folder": "folders", "word": "words"}.get(m.group(1), "ids")].add(m.group(2).strip())
+    return found
 
 
 def exclusions(vault: str | Path) -> tuple[set[str], set[str]]:
     """The item ids and the sources listed in ``Brainplug/Excluded.md``."""
-    path = brain_dir(vault) / EXCLUDED
-    ids: set[str] = set()
-    sources: set[str] = set()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            m = _EXCLUDED_LINE.match(line)
-            if m:
-                (sources if m.group(1) else ids).add(m.group(2).strip())
-    return ids, sources
+    found = exclusion_rules(vault)
+    return found["ids"], found["sources"]
 
 
 def exclude(vault: str | Path, item_id: str = "", title: str = "", source: str = "", by: str = "",
-            reason: str = "") -> Path:
-    """Add one line to ``Brainplug/Excluded.md``: an item, or a whole source, to leave out."""
+            reason: str = "", folder: str = "", word: str = "") -> Path:
+    """Add one line to ``Brainplug/Excluded.md``: an item, a whole source, a folder or a word to leave out."""
     item_id, source = item_id.replace("`", ""), re.sub(r"[^a-z0-9]", "", source.lower())
-    if not item_id and not source:
-        raise ValueError("Say which item or which source to leave out.")
+    folder = "/".join(p for p in re.split(r"[\\/]+", folder.replace("`", "")) if p not in ("", "."))
+    word = " ".join(word.replace("`", "").split())
+    if ".." in folder.split("/"):
+        raise ValueError("A folder to leave out is a folder inside the vault, such as Journal/Health.")
+    if not (item_id or source or folder or word):
+        raise ValueError("Say which item, source, folder or word to leave out.")
     path = init(vault) / EXCLUDED
     if not path.exists():
         path.write_text(_EXCLUDED_HEAD, encoding="utf-8")
-    line = f"- source: `{source}`" if source else f"- `{item_id}` · {_safe(title, 80) or 'untitled'}"
+    if source or folder or word:
+        line = f"- source: `{source}`" if source else f"- folder: `{folder}`" if folder else f"- word: `{word[:60]}`"
+    else:
+        line = f"- `{item_id}` · {_safe(title, 80) or 'untitled'}"
     line += f" · {datetime.now():%Y-%m-%d}" + (f" · by {_safe(by, 40)}" if _safe(by) else "")
     line += f": {' '.join(str(reason).split())[:200]}" if str(reason).strip() else ""
     with open(path, "a", encoding="utf-8") as fh:

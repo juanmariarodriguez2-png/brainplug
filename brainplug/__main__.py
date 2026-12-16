@@ -7,6 +7,7 @@
     python -m brainplug mcp --brain ~/Vault export.zip
     python -m brainplug connect ~/Vault          # add it to Claude, Cursor, Codex… on this computer
     python -m brainplug doctor ~/Vault           # check that everything works
+    python -m brainplug log ~/Vault              # what your assistants read from your brain
     python -m brainplug demo --open
 """
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import webbrowser
 from pathlib import Path
@@ -23,8 +25,10 @@ from .pipeline import Options, describe, load, local_tz, run  # noqa: F401  (re-
 from .render import render
 
 INPUT_HELP = ("any mix of: ChatGPT/Claude export (.zip or conversations.json), Gemini Takeout (.zip or "
-              "MyActivity.json), Obsidian vault or notes folder, Notion export .zip, Gmail .mbox, "
-              "WhatsApp chat (.txt or .zip), Word and PDF files, a Brainplug capture .json")
+              "MyActivity.json), Obsidian vault or notes folder (Bear and Ulysses TextBundles too), Notion export .zip, "
+              "Gmail .mbox, WhatsApp chat (.txt or .zip), Telegram result.json, Discord or Slack export (.zip or "
+              "folder), Evernote .enex, Google Keep Takeout, Day One .json, Kindle My Clippings.txt, Roam .json, "
+              "Word and PDF files, a Brainplug capture .json")
 
 
 def _renames(pairs: list[str] | None) -> dict[int, str]:
@@ -68,13 +72,15 @@ def main(argv: list[str] | None = None) -> int:
 
     def reading(p):
         p.add_argument("--me", action="append", metavar="EMAIL_OR_NAME",
-                       help="who you are: your email (Gmail) or your name as shown in WhatsApp; repeatable")
+                       help="who you are: your email (Gmail, Slack) or your name as shown in WhatsApp or "
+                            "Telegram; repeatable")
         p.add_argument("--pdf", action="store_true",
                        help="also read PDFs found inside folders and ZIPs (PDFs you pass directly always count)")
         p.add_argument("--notion", action="store_true",
                        help="also read Notion through its API, with real creation dates (set NOTION_TOKEN)")
         p.add_argument("--sessions", action="store_true",
-                       help="also read your Claude Code and Codex sessions on this computer (only what you typed)")
+                       help="also read your Claude Code, Codex, Gemini CLI and LM Studio chats on this computer "
+                            "(only what you typed)")
 
     def extras(p):
         p.add_argument("--vault", metavar="DIR",
@@ -127,17 +133,27 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--tz", help="time zone, e.g. Europe/Madrid (default: this computer's)")
     m.add_argument("--no-cache", action="store_true",
                    help="do not keep the index in this computer's cache folder (slower starts)")
+    m.add_argument("--client", metavar="NAME", default="",
+                   help="the assistant that starts this server, as `brainplug log` names it (connect sets it)")
+    m.add_argument("--no-log", action="store_true",
+                   help="do not note what assistants read in the access log (also: BRAINPLUG_NO_LOG=1)")
     reading(m)
 
     c = sub.add_parser("connect", help="add your brain to the AI assistants on this computer (Claude, Cursor, Codex…)")
     c.add_argument("vault", nargs="?", help="your vault (default: the Obsidian vault opened most recently)")
     c.add_argument("inputs", nargs="*", help="exports to include as well, e.g. chatgpt-export.zip")
     c.add_argument("--only", help="comma-separated: claude-desktop, claude-code, cursor, codex, windsurf, gemini, vscode, lmstudio")
-    c.add_argument("--sessions", action="store_true", help="also read your Claude Code and Codex sessions")
+    c.add_argument("--sessions", action="store_true",
+                   help="also read your Claude Code, Codex, Gemini CLI and LM Studio chats")
     c.add_argument("--print", dest="dry", action="store_true", help="show what would change, and change nothing")
 
     dr = sub.add_parser("doctor", help="check that your brain answers and your assistants are connected")
     dr.add_argument("vault", nargs="?", help="your vault (default: the Obsidian vault opened most recently)")
+
+    lg = sub.add_parser("log", help="what your assistants read from your brain, as noted on this computer")
+    lg.add_argument("vault", nargs="?", help="only what was read from this vault (default: every brain)")
+    lg.add_argument("--limit", type=int, default=40, metavar="N", help="how many of the latest calls to show")
+    lg.add_argument("--clear", action="store_true", help="delete the whole log")
 
     args = ap.parse_args(argv)
 
@@ -148,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "doctor":
         from .connect import doctor
         return doctor(args.vault)
+    if args.cmd == "log":
+        from . import access
+        return access.show(str(Path(args.vault).expanduser().resolve()) if args.vault else "", args.limit, args.clear)
 
     if args.cmd == "app":
         from .app import serve
@@ -236,8 +255,10 @@ def main(argv: list[str] | None = None) -> int:
         quiet = lambda text: None  # noqa: E731
         key = json.dumps({"inputs": [str(Path(p).expanduser().resolve()) for p in inputs], "me": o.me,
                           "pdf": o.pdf, "notion": o.notion, "topics": args.topics, "tz": args.tz}, sort_keys=True)
+        from .access import AccessLog
+        noted = None if args.no_log or os.environ.get("BRAINPLUG_NO_LOG") else AccessLog(client=args.client, brain=vault or "")
         brain = Brain(tz=local_tz(args.tz), n_topics=args.topics, vault=vault, loader=lambda: load(o, quiet),
-                      watch=inputs, cache=None if args.no_cache else cache_file(key), log=log).start()
+                      watch=inputs, cache=None if args.no_cache else cache_file(key), log=log, access=noted).start()
         log("Brainplug is answering; your files are read in the background"
             + (f", and memories go to {vault}" if vault else "") + ".")
         make_server(brain).run()

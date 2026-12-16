@@ -52,7 +52,8 @@ def test_mcp_server_round_trip(tmp_path):
 
     async def talk():
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "brainplug", "mcp", "--brain", str(vault), "--topics", "6"],
+            command=sys.executable, args=["-m", "brainplug", "mcp", "--brain", str(vault), "--topics", "6",
+                                          "--client", "Test client"],
             env={**os.environ, "PYTHONPATH": str(ROOT), "BRAINPLUG_CACHE": str(tmp_path / "cache")})
         # pass where the server's log goes: stdio_client's default is whatever sys.stderr was when mcp was imported
         async with stdio_client(params, errlog=log) as (read, write):
@@ -94,6 +95,15 @@ def test_mcp_server_round_trip(tmp_path):
     assert "Keep in mind:" not in briefing and "wait for their approval" in briefing
     assert "Keep in mind:\n- The capstone project is about tide pools" in approved
     assert list((tmp_path / "cache").glob("index-*.pickle"))  # the next start reads the index from here
+    # each call is noted on this computer: which assistant, which tool, which items it was shown
+    noted = [json.loads(line) for line in (tmp_path / "cache" / "access.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [e["tool"] for e in noted] == ["recall", "remember", "recall", "context", "context"]
+    assert {e["client"] for e in noted} == {"Test client"} and {e["brain"] for e in noted} == {str(vault.resolve())}
+    assert noted[0]["asked"] == {"query": "portfolio diversification"}
+    assert [c for c, _ in noted[0]["items"]] == [line.split(" ")[0][1:] for line in found.splitlines()]
+    code = saved.split("#")[1].split(" ")[0]
+    [[remembered, title]] = noted[1]["items"]
+    assert remembered == code and title.endswith("Capstone topic") and code in [c for c, _ in noted[2]["items"]]
 
 
 def test_sync_config_and_watch(tmp_path, capsys, monkeypatch):

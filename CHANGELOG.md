@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.6.0 — 2026-12-16
+
+### More of what you write
+- New sources, in both the Python package and the web app: **Telegram** (`result.json`),
+  **Discord** (your data package), **Slack** (a workspace export), **Evernote** (`.enex`),
+  **Google Keep** (Takeout), **Day One** (JSON), **Kindle** (`My Clippings.txt`), **Roam** (JSON),
+  **Bear and Ulysses** (TextBundle), and the chats you typed into **Gemini CLI** and **LM Studio**
+  on this computer (`--sessions`, which already read Claude Code and Codex).
+- Only your own words, as always: in Telegram and Slack only the messages you sent (pass `--me`
+  with your Slack email; Telegram tells by itself when it can), one item per chat and day.
+- The web app's export guide covers each new app, and its checklist reminds you to request the
+  Discord package, which can take up to 30 days.
+
+### What stays out
+- **Private notes.** A note with `private: true` (or `privado: sí`, or `brainplug: private`) in
+  its frontmatter, or the tag `#private` / `#privado`, stays in your own map but is never given
+  to an assistant, and `--vault` and `--dataset` leave it out. A private "About me" is not used.
+- **Rules by folder and by word.** `Brainplug/Excluded.md` can now leave out a folder of your
+  vault (`` - folder: `Journal/Health` ``) or everything that mentions a word or a name
+  (`` - word: `Laura` ``), now and later, in the map, the web app and the memory server alike.
+  Assistants add such rules with `exclude(folder=…)` or `exclude(word=…)` when you ask; a word
+  that would empty most of your brain is refused.
+- **Keys are masked.** API keys, tokens and private keys pasted into any note, chat or message
+  become `[secret]` as your files are read, in every source and in both engines.
+
+### Knowing what your assistants read
+- **Access log.** Each call to the memory server is noted on this computer: which assistant,
+  which tool, what it asked, and the codes and titles of the items it was shown (never the
+  text). `brainplug log` lists it, `brainplug log --clear` deletes it, `brainplug mcp --no-log`
+  (or `BRAINPLUG_NO_LOG=1`) turns it off, and `brainplug doctor` sums up the last 7 days.
+  `connect` now names each assistant (`--client`) so the log can tell them apart: run it again
+  to add the names.
+- **Search by dates.** `recall` takes `since` and `until` (`2024`, `2024-03` or `2024-03-15`), and
+  with no query lists what you wrote in that period; `timeline` can keep to one app.
+- **Update notice.** `brainplug doctor` tells you when a newer Brainplug is out. It is the one
+  request Brainplug makes on its own, to pypi.org, for the version number;
+  `BRAINPLUG_OFFLINE=1` skips it.
+
+### Fixes
+- Notes so alike that they cannot be split into topics (a daily template, say) no longer stop
+  the analysis.
+- The cache folder is made readable only by you on macOS and Linux, as the index file already was.
+
 ## 0.5.1 — 2026-12-15
 
 - Back to the brain with its short spinal cord, as in 0.4.3: the nervous system of 0.5.0 is

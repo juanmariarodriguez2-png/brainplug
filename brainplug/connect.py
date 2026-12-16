@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, memory
+from . import __version__, access, memory
 
 NAME = "brainplug"
 _QUIT = {"win32": "right-click its icon by the clock › Quit", "darwin": "Claude › Quit Claude (⌘Q)"}
@@ -220,15 +220,16 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
     for client in wanted:
         if not client.found() and not only:
             continue
-        state = connect_one(client, command, args, dry)
+        own = [*args, "--client", client.name]  # so `brainplug log` can say which assistant read what
+        state = connect_one(client, command, own, dry)
         connected += state in ("added", "updated", "unchanged")
         desktop |= client.key == "claude-desktop" and state in ("added", "updated", "unchanged")
         where = f" ({client.config})" if client.config and client.key not in ("claude-code",) else ""
         if state == "unreadable":
             state = "its settings file could not be read, so it was left as it is; add this by hand:\n    " + json.dumps(
-                {client.servers: {NAME: {"command": command, "args": args}}})
+                {client.servers: {NAME: {"command": command, "args": own}}})
         elif state == "manual":
-            state = f"run: claude mcp add --scope user {NAME} -- {command} {' '.join(args)}"
+            state = f"run: claude mcp add --scope user {NAME} -- {command} {' '.join(own)}"
         say(f"  {client.name:<15} {state}{where if state in ('added', 'updated', 'unchanged') else ''}")
     if not any(c.found() for c in wanted) and not only:
         say("  No assistant found on this computer. Install Claude Desktop, Claude Code, Cursor or Codex, "
@@ -247,6 +248,24 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
 
 
 # ------------------------------------------------------------------- doctor
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+
+def newer_version(timeout: float = 3.0) -> str:
+    """The latest Brainplug on PyPI when it is newer than this one, else "". It asks pypi.org for the version
+    number and sends nothing about you; BRAINPLUG_OFFLINE=1 skips it."""
+    if os.environ.get("BRAINPLUG_OFFLINE"):
+        return ""
+    try:
+        import urllib.request
+        with urllib.request.urlopen("https://pypi.org/pypi/brainplug/json", timeout=timeout) as answer:
+            latest = str(json.load(answer)["info"]["version"])
+    except Exception:  # noqa: BLE001  (offline, or PyPI did not answer: not a problem to report)
+        return ""
+    return latest if _numbers(latest) > _numbers(__version__) else ""
+
+
 def _handshake(command: str, args: list[str], timeout: float = 90.0) -> tuple[bool, str]:
     """Start the server exactly as an assistant would and ask it for the briefing."""
     try:
@@ -317,6 +336,10 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
         say(f"  {'✓' if good else '✗'} {text}" + (f"\n      → {fix}" if fix and not good else ""))
 
     say(f"Brainplug {__version__} · Python {sys.version.split()[0]} · {sys.platform}")
+    latest = newer_version()
+    if latest:
+        say(f"  ! Brainplug {latest} is out (you have {__version__}). Update with: uv tool upgrade brainplug "
+            "(or: pip install -U brainplug)")
     check(sys.version_info >= (3, 10), "Python 3.10 or later")
     try:
         import importlib.metadata as md
@@ -335,7 +358,10 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
         base = memory.brain_dir(vault)
         check(base.is_dir(), "Brainplug folder in the vault", f'brainplug brain "{vault}"')
         about = memory.profile(vault)
-        check(bool(about), '"About me" note filled in', f"write a few lines in {base / memory.PROFILE}")
+        if memory.profile_private(vault):
+            say('  ! "About me" is marked private, so your assistants are not given it')
+        else:
+            check(bool(about), '"About me" note filled in', f"write a few lines in {base / memory.PROFILE}")
         try:
             probe = base / memory.MEMORY / ".brainplug-write-check"
             probe.parent.mkdir(parents=True, exist_ok=True)
@@ -349,7 +375,7 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
             say(f"  ! {len(waiting)} preference(s) from assistants wait for your approval: "
                 f'brainplug brain "{vault}" --review')
     command, args = server_command(vault)
-    ok, said = _handshake(command, args)
+    ok, said = _handshake(command, [*args, "--no-log"])  # a check, not an assistant: not noted in the log
     check(ok, f"the server starts and answers: {said}" if ok else "the server starts and answers", said)
     say("Assistants:")
     any_found = False
@@ -373,5 +399,6 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
             say(f"  ! {client.name} uses another vault: {' '.join(cmd_args)}")
     if not any_found:
         say("  (no assistant found on this computer)")
+    say("  " + access.summary(brain=str(vault.resolve())))
     say("All good." if not problems else f"{problems} thing(s) to fix, listed above.")
     return 0 if not problems else 1
