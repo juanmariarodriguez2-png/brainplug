@@ -134,17 +134,70 @@ def test_a_hanging_assistant_cli_is_reported_not_fatal(monkeypatch):
 
 
 def test_connect_finds_claude_desktop_installed_as_a_windows_package(home, tmp_path, monkeypatch, capsys):
-    # The packaged (MSIX) app reads a virtualized copy of %APPDATA%\\Claude under its package folder.
+    # The packaged (MSIX) app from the Microsoft Store read a virtualized copy of %APPDATA%\\Claude under its package folder.
     monkeypatch.setattr(bc.shutil, "which", fake_which({"brainplug": "/opt/tools/brainplug"}))
-    package = home / "AppData" / "Local" / "Packages" / "Claude_pzs8sxrjxfjjc"
+    local = home / "AppData" / "Local"
+    package = local / "Packages" / "Claude_pzs8sxrjxfjjc"
     package.mkdir(parents=True)
     vault = tmp_path / "Vault"
     vault.mkdir()
     assert main(["connect", str(vault)]) == 0
-    config = package / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json"
-    assert json.loads(config.read_text())["mcpServers"]["brainplug"] == entry_for(vault, "Claude Desktop")
+    old = package / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json"
+    assert json.loads(old.read_text())["mcpServers"]["brainplug"] == entry_for(vault, "Claude Desktop")
     assert not bc._app_config("Claude").exists()  # the copy this app does not read is not created
     assert "Claude Desktop" in capsys.readouterr().out
+
+    # Recent versions moved it to %LOCALAPPDATA%\\Claude-Data\\<package>, leaving the old folder behind with a note.
+    moved = local / "Claude-Data" / "claude_pzs8sxrjxfjjc"
+    moved.mkdir(parents=True)
+    (moved / "claude_desktop_config.json").write_text(json.dumps({"preferences": {"sidebarMode": "chat"}}))
+    for extra in ("logs", "Claude Extensions"):  # not an app's folder
+        (moved.parent / extra).mkdir()
+    (old.parent / ".user-data-left.claude_pzs8sxrjxfjjc").write_text("")
+    before = old.read_text()
+    other = tmp_path / "Other vault"
+    other.mkdir()
+    assert main(["connect", str(other)]) == 0
+    new = json.loads((moved / "claude_desktop_config.json").read_text())
+    assert new["mcpServers"]["brainplug"] == entry_for(other, "Claude Desktop") and new["preferences"]  # the app's own kept
+    assert old.read_text() == before  # the folder it reads no more is left as it is
+    assert not any((moved.parent / extra / "claude_desktop_config.json").exists() for extra in ("logs", "Claude Extensions"))
+    out = capsys.readouterr().out
+    assert str(moved / "claude_desktop_config.json") in out and str(old) not in out
+
+
+def test_doctor_says_which_claude_desktop_file_and_finds_old_claude_code_entries(home, tmp_path, monkeypatch, capsys):
+    exe = tmp_path / "bin" / "brainplug"
+    exe.parent.mkdir()
+    exe.write_text("")
+    monkeypatch.setattr(bc.shutil, "which", fake_which({"brainplug": str(exe), "claude": "/opt/tools/claude"}))
+    monkeypatch.setattr(bc, "_run", lambda cmd: bc.subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(bc, "_handshake", lambda command, args: (True, "answered in 0.1 s with 11 tools; your brain: 3 items"))
+    vault = tmp_path / "Vault"
+    vault.mkdir()
+    store = home / "AppData" / "Local" / "Claude-Data" / "claude_pzs8sxrjxfjjc"
+    store.mkdir(parents=True)
+    bc._app_config("Claude").mkdir(parents=True)  # a folder from an earlier install: it gets the entry too
+    (home / ".claude").mkdir()
+    assert main(["connect", str(vault)]) == 0
+    (vault / "Brainplug" / "About me.md").write_text("# About me\n\n- Name: Ada\n- What I do: marine biology\n")
+    capsys.readouterr()
+    assert main(["doctor", str(vault)]) == 0
+    out = capsys.readouterr().out
+    assert f"✓ Claude Desktop ({store}): the command exists" in out
+    assert f"✓ Claude Desktop ({bc._app_config('Claude')}): the command exists" in out
+    assert "✓ Claude Code has Brainplug" in out and "All good." in out and "wins over yours" not in out
+
+    projects = {"/work/site": {"mcpServers": {"brainplug": {"type": "stdio", "command": "/old/python/Scripts/brainplug.exe",
+                                                            "args": ["mcp", "--brain", str(vault.resolve())]}}},
+                "/work/same": {"mcpServers": {"brainplug": {"command": str(exe),
+                                                            "args": ["mcp", "--brain", str(vault.resolve()), "--client", "X"]}}},
+                "/work/none": {"mcpServers": {}}, "/work/odd": "not settings"}
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": {}, "projects": projects}))
+    assert main(["doctor", str(vault)]) == 0  # a note, not a failure: it may be on purpose
+    out = capsys.readouterr().out
+    assert "! In /work/site, Claude Code starts another Brainplug, and there it wins over yours: /old/python" in out
+    assert "claude mcp remove brainplug --scope local" in out and "/work/same" not in out and "/work/none" not in out
 
 
 def test_doctor_says_when_a_newer_brainplug_is_out(home, monkeypatch):

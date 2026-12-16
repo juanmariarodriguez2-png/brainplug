@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.1 — 2026-12-16
+
+Fixes found on a Windows PC.
+
+- **Claude Desktop from the Microsoft Store.** Recent versions read their settings from
+  `%LOCALAPPDATA%\Claude-Data\<package>` and leave the old folder behind, so `connect` wrote a
+  file the app no longer reads, and `doctor` checked that one. Both now use the new folder (and
+  skip the old one once the app has moved), and `doctor` says which file it checked. Run
+  `brainplug connect` again after updating.
+- **`doctor` and `log` no longer fail when another program reads what they print on Windows**,
+  such as an assistant running them, or `> file.txt`. Windows gives those an old code page with no
+  ✓ or →; Brainplug now writes UTF-8 there, and elsewhere replaces what a terminal cannot show.
+- **Old Claude Code entries.** `doctor` points out a Brainplug that Claude Code keeps for one folder
+  only (the local scope, in `~/.claude.json`) when it is not yours, because in that folder it wins,
+  and says how to remove it.
+
 ## 0.6.0 — 2026-12-16
 
 ### More of what you write

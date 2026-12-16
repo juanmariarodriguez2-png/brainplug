@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import os
 import sys
@@ -50,7 +51,26 @@ def _options(args) -> Options:
     )
 
 
+def safe_output(streams=None, windows: bool = os.name == "nt") -> None:
+    """Printing must never fail. Windows gives pipes and files its old code page (cp1252 and the like), which
+    has no ✓ or →, so an assistant running `brainplug doctor` got a UnicodeEncodeError. There, write UTF-8, as
+    Python itself will by default from 3.15 and as the programs reading the output expect. In a console that
+    is not UTF-8, or elsewhere, keep the encoding and replace what it cannot show."""
+    for stream in streams or (sys.stdout, sys.stderr):
+        try:
+            if codecs.lookup(stream.encoding).name == "utf-8":
+                continue
+            errors = stream.errors if stream.errors != "strict" else "replace"
+            if windows and not stream.isatty():
+                stream.reconfigure(encoding="utf-8", errors=errors)
+            else:
+                stream.reconfigure(errors=errors)
+        except (AttributeError, LookupError, OSError, TypeError, ValueError):
+            pass  # not an ordinary text stream (none at all, or a program's own): leave it as it is
+
+
 def main(argv: list[str] | None = None) -> int:
+    safe_output()
     ap = argparse.ArgumentParser(
         prog="brainplug",
         description="A second brain for you and your AI assistants: a 3D map of everything you write and a memory they plug into.",
