@@ -49,7 +49,9 @@ everything else there, and backs the file up first. `--print` shows what it woul
 its window: quit it (on Windows, right-click its icon by the clock › Quit; on a Mac, ⌘Q) and
 open it again. It has to be the desktop app: claude.ai in a browser, even installed as an app
 from Chrome or Edge, cannot start programs on your computer. In a new chat, **+ › Connectors**
-lists `brainplug` once it is running.
+lists `brainplug` once it is running. Installed from the Microsoft Store, recent versions read
+their settings from `%LOCALAPPDATA%\Claude-Data\<package>`, not the file Settings › Developer ›
+Edit Config may open: `connect` writes the one the app reads, and `doctor` says which file it checked.
 
 | Tool | What the assistant does with it |
 |---|---|

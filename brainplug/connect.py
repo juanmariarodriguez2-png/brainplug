@@ -65,16 +65,31 @@ class Client:
         return bool((self.cli and shutil.which(self.cli)) or (self.marker and self.marker.exists()))
 
 
+_PACKAGE = re.compile(r"(?i)^(?:[\w-]+\.)*claude_[a-z0-9]+$")  # an app package's folder, e.g. claude_pzs8sxrjxfjjc
+
+
 def _claude_desktop() -> list[Client]:
-    """Claude Desktop reads %APPDATA%\\Claude (or the macOS/Linux equivalent). Installed as a Windows
-    app package (MSIX), it reads a virtualized copy instead, under
-    %LOCALAPPDATA%\\Packages\\Claude_<id>\\LocalCache\\Roaming\\Claude, and its own "Edit Config"
-    button may open the copy it does not read. Both get the entry when both exist."""
+    """Where Claude Desktop reads its settings: %APPDATA%\\Claude (or the Mac's equivalent) for the app
+    from claude.ai/download. The Microsoft Store app (an MSIX package) reads
+    %LOCALAPPDATA%\\Claude-Data\\<package>, e.g. claude_pzs8sxrjxfjjc, in recent versions. Older ones
+    read %LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Roaming\\Claude, which recent ones leave
+    behind with a .user-data-left.<package> file in it. Its "Edit Config" button may open a copy it does
+    not read. Every place in use gets the entry."""
     found = [Client("claude-desktop", "Claude Desktop", _app_config("Claude") / "claude_desktop_config.json",
                     marker=_app_config("Claude"))]
     local = os.environ.get("LOCALAPPDATA")
-    for package in sorted(Path(local).glob("Packages/Claude_*")) if local else []:
+    if not local:
+        return found
+    data = Path(local) / "Claude-Data"
+    moved = sorted(p for p in data.glob("*") if p.is_dir() and _PACKAGE.match(p.name)) if data.is_dir() else []
+    for folder in moved:
+        found.append(Client("claude-desktop", "Claude Desktop", folder / "claude_desktop_config.json", marker=folder))
+    left = {p.name.lower() for p in moved}
+    for package in sorted(Path(local).glob("Packages/Claude_*")) + sorted(Path(local).glob("Packages/AnthropicPBC.Claude_*")):
         folder = package / "LocalCache" / "Roaming" / "Claude"
+        name = package.name.lower()
+        if name in left or (folder / f".user-data-left.{name}").exists():
+            continue  # this version moved to Claude-Data and reads this folder no more
         found.append(Client("claude-desktop", "Claude Desktop", folder / "claude_desktop_config.json", marker=package))
     return found
 
@@ -327,6 +342,32 @@ def _registered(client: Client) -> tuple[str, list[str]] | None:
     return (entry.get("command", ""), entry.get("args", [])) if isinstance(entry, dict) else None
 
 
+def _claude_code_folders() -> dict[str, tuple[str, list[str]]]:
+    """The Brainplug entries Claude Code keeps for one folder only (`claude mcp add` with the local scope,
+    stored in ~/.claude.json). Inside that folder they win over the one for all folders."""
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or _home()).expanduser()
+    try:
+        projects = list((json.loads((base / ".claude.json").read_text(encoding="utf-8")).get("projects") or {}).items())
+    except (OSError, ValueError, AttributeError):
+        return {}
+    found = {}
+    for folder, settings in projects:
+        try:
+            entry = (settings.get("mcpServers") or {}).get(NAME)
+        except AttributeError:  # not the shape Claude Code writes: not ours to judge
+            continue
+        if isinstance(entry, dict):
+            args = entry.get("args")
+            found[str(folder)] = (str(entry.get("command") or ""), [str(a) for a in args] if isinstance(args, list) else [])
+    return found
+
+
+def _plain(command: str, args: list[str]) -> tuple[str, list[str]]:
+    """A server command without the --client part, which only names the assistant: to compare two."""
+    out = [a for i, a in enumerate(args) if a != "--client" and (i == 0 or args[i - 1] != "--client")]
+    return os.path.normcase(command), [os.path.normcase(a) for a in out]
+
+
 def doctor(vault: str | Path | None = None, say=print) -> int:
     problems = 0
 
@@ -378,26 +419,31 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
     ok, said = _handshake(command, [*args, "--no-log"])  # a check, not an assistant: not noted in the log
     check(ok, f"the server starts and answers: {said}" if ok else "the server starts and answers", said)
     say("Assistants:")
-    any_found = False
-    for client in clients():
-        if not client.found():
-            continue
-        any_found = True
+    found = [c for c in clients() if c.found()]
+    for client in found:
         if client.key == "claude-code" and shutil.which("claude"):
             listed = _run(["claude", "mcp", "get", NAME])
             check(listed.returncode == 0, "Claude Code has Brainplug", f'brainplug connect "{vault}" --only claude-code')
+            for folder, (cmd, cmd_args) in _claude_code_folders().items():
+                if _plain(cmd, cmd_args) != _plain(command, args):
+                    say(f"  ! In {folder}, Claude Code starts another Brainplug, and there it wins over yours: "
+                        f"{cmd} {' '.join(cmd_args)}\n"
+                        f"      → if it is an old one, run this in that folder: claude mcp remove {NAME} --scope local")
             continue
+        name = client.name
+        if client.key == "claude-desktop" and client.config:  # it has moved its settings before: say which file
+            name += f" ({client.config.parent})"
         got = _registered(client)
         if got is None:
-            check(False, f"{client.name} has Brainplug", f'brainplug connect "{vault}" --only {client.key}')
+            check(False, f"{name} has Brainplug", f'brainplug connect "{vault}" --only {client.key}')
             continue
         cmd, cmd_args = got
         exists = bool(cmd) and (Path(cmd).exists() or bool(shutil.which(cmd)))
         same_vault = str(vault.resolve()) in [str(Path(a).expanduser()) for a in cmd_args] if cmd_args else False
-        check(exists, f"{client.name}: the command exists ({cmd or 'none'})", f'brainplug connect "{vault}" --only {client.key}')
+        check(exists, f"{name}: the command exists ({cmd or 'none'})", f'brainplug connect "{vault}" --only {client.key}')
         if exists and not same_vault:
-            say(f"  ! {client.name} uses another vault: {' '.join(cmd_args)}")
-    if not any_found:
+            say(f"  ! {name} uses another vault: {' '.join(cmd_args)}")
+    if not found:
         say("  (no assistant found on this computer)")
     say("  " + access.summary(brain=str(vault.resolve())))
     say("All good." if not problems else f"{problems} thing(s) to fix, listed above.")
