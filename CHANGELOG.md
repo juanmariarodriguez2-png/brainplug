@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- **A brain and a galaxy with real detail.** The brain now has a folded cortex, two hemispheres, a
-  cerebellum with its leaves, a brainstem and a spinal cord with nerve roots, lit so the folds read as
-  a solid surface. The galaxy has a warm bulge, spiral arms, dust lanes and gas. Up to 300,000 fine
+- **A brain and a galaxy with real detail.** The brain is now a dense, luminous cloud: two
+  hemispheres with a frayed cortex, a cerebellum, and fans of light that open from the middle of each
+  topic. The spinal cord is gone: every message you wrote now glows beside the item it belongs to. The galaxy has a warm bulge, spiral arms, dust lanes and gas. Up to 300,000 fine
   points draw them (80,000 on phones), and slower computers draw fewer.
 - That dust is scenery and is never counted or opened: only the bright shapes are yours. It takes the
   colour of the topic next to it, follows the filters and the time-lapse, and **Scenery** hides it.

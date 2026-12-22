@@ -613,13 +613,12 @@ export function analyse(items, options = {}) {
     tm: own ? own[i] : null, u: dated[i] ? 0 : 1,
   }));
 
-  // spine / core: every message you wrote, oldest first
+  // every message you wrote, oldest first: sparks beside their item in the brain, the core of the galaxy
   let rows = [];
-  items.forEach((it, i) => { if (dated[i]) for (const s of stamps(it)) rows.push([s, labels[i]]); });
-  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  items.forEach((it, i) => { if (dated[i]) for (const s of stamps(it)) rows.push([s, labels[i], i]); });
+  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
   if (rows.length > 3000) rows = Array.from({ length: 3000 }, (_, j) => rows[Math.floor(j * rows.length / 3000)]);
-  const along = rows.map((_, j) => (rows.length > 1 ? 0.02 + 0.96 * j / (rows.length - 1) : 0.02));
-  const spineXyz = brain.spinePoints(rows.length, rng, 0.85, along);
+  const spineXyz = rows.map(r => pos[r[2]].map(v => v + rng.normal(0.03)));
   const spineT = rows.map(r => Math.min(1, Math.max(0, (r[0] - t0) / span)));
   const core = brain.galaxyCore(spineT, rng);
   const spine = rows.map((r, j) => [...spineXyz[j].map(v => round(v, 3)), ...core[j].map(v => round(v, 3)), r[1], round(spineT[j], 4)]);

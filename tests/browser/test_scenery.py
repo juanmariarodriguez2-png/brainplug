@@ -32,6 +32,13 @@ def test_scenery_is_not_data(site, chrome, layout):
         page.mouse.click(*far)
         assert page.evaluate("__bp.state.sel") == -1
 
+        if layout == 0:  # phones draw less, and must start too
+            phone = browser.new_page(viewport={"width": 390, "height": 844})
+            phone.goto(f"{site}/demo_es.html")
+            phone.wait_for_function("window.__bp?.ready")
+            assert phone.evaluate("__bp.scenery().total") < scenery["total"]
+            phone.close()
+
         page.click("#dust")
         assert page.evaluate("__bp.scenery().on") is False
         page.click("#dust")

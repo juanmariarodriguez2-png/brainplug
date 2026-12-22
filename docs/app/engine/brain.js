@@ -2,11 +2,8 @@
 // A port of brainplug/brain.py: x = left/right, y = up, z = front (+) / back (-).
 
 const HEMISPHERES = [[[-0.30, 0.15, 0.00], [0.52, 0.62, 0.95]], [[0.30, 0.15, 0.00], [0.52, 0.62, 0.95]]];
-const TEMPORAL = [[[-0.50, -0.22, 0.18], [0.30, 0.30, 0.55]], [[0.50, -0.22, 0.18], [0.30, 0.30, 0.55]]];
-const CEREBELLUM = [[0.0, -0.40, -0.62], [0.52, 0.24, 0.32]];
-const SPINE_PATH = [[0, -0.30, -0.22], [0, -0.70, -0.32], [0, -1.05, -0.40], [0, -1.40, -0.45], [0, -1.85, -0.44]];
-const SPINE_RADIUS = [0.13, 0.12, 0.09, 0.07, 0.06];
-const CEREBRUM = [...HEMISPHERES, ...TEMPORAL];
+const TEMPORAL = [[[-0.46, -0.20, 0.16], [0.29, 0.25, 0.50]], [[0.46, -0.20, 0.16], [0.29, 0.25, 0.50]]];
+const FLAT = 0.68;  // the underside of the hemispheres is flatter than the top
 export const GALAXY_RADIUS = 1.9;
 const ARMS = 4, WIND = 2.2;  // the viewer draws the same spiral around the items
 
@@ -24,7 +21,8 @@ export function makeRng(seed) {
 }
 
 const inEllipsoid = (x, y, z, [c, r]) => ((x - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2 <= 1;
-export const insideCerebrum = (x, y, z, skip = -1) => CEREBRUM.some((e, i) => i !== skip && inEllipsoid(x, y, z, e));
+export const insideCerebrum = (x, y, z) => TEMPORAL.some(e => inEllipsoid(x, y, z, e))
+  || HEMISPHERES.some(([c, r]) => inEllipsoid(x, y, z, [c, [r[0], r[1] * (y < c[1] ? FLAT : 1), r[2]]]));
 
 function sampleCerebrum(n, rng) {
   const out = [];
@@ -65,24 +63,6 @@ export function placeCluster(anchor, local, radius, rng) {
     if (!moved) break;
   }
   return pts;
-}
-
-function spineCurve(t) {
-  const s = (1 - t) * (SPINE_PATH.length - 1);
-  const i = Math.max(0, Math.min(SPINE_PATH.length - 2, Math.floor(s)));
-  const f = s - i;
-  return [[0, 1, 2].map(a => SPINE_PATH[i][a] * (1 - f) + SPINE_PATH[i + 1][a] * f),
-    SPINE_RADIUS[i] * (1 - f) + SPINE_RADIUS[i + 1] * f];
-}
-
-export function spinePoints(n, rng, jitter = 0.8, t = null) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const [p, rad] = spineCurve(t ? t[i] : rng.random());
-    const ang = rng.uniform(0, 2 * Math.PI), r = rad * Math.sqrt(rng.random()) * jitter;
-    out.push([p[0] + r * Math.cos(ang), p[1], p[2] + r * Math.sin(ang)]);
-  }
-  return out;
 }
 
 const unit = rng => {
