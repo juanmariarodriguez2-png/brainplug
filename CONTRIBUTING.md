@@ -15,6 +15,7 @@ The Python package is in `brainplug/`:
 | `render.py` | Fill the shared viewer template to produce offline HTML. |
 | `pipeline.py` | Load, analyse and write the requested outputs. |
 | `sync.py` | Save input settings and rebuild when files change. |
+| `devices.py` | Join several computers through a folder they share. |
 | `memory.py` | Manage the person's Markdown memories and approvals. |
 | `agent.py` | Run the Model Context Protocol (MCP) server. |
 | `app.py` | Serve the local drag-and-drop app on this computer. |

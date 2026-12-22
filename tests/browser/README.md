@@ -16,6 +16,8 @@ python -m pytest tests/browser -q
   without a connection, takes files shared from other apps, and keeps the last result only when installed.
 * `test_local_app.py` opens `brainplug app`, takes away a file after it is chosen, drops one
   that cannot be opened, and checks that each is named and the rest is built.
+* `test_shared_folder.py` opens a folder shared by two computers in both apps and checks that each
+  thing appears once.
 * `test_extension.py` loads `extension/` into Chrome, types into stand-in pages served on
   the real addresses of ChatGPT, Claude, Gemini and Perplexity, and checks what is stored:
   only what you sent, nothing while paused, the same conversation id as the address bar.
