@@ -154,7 +154,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y xvfb openbox wmctrl imagemagick
-          pip install pillow
+          pip install . pillow
       - name: Use it
         run: |
           chmod +x Brainplug-Linux.AppImage

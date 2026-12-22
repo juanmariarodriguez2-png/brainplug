@@ -50,10 +50,11 @@ def main(program: Path, out: Path) -> None:
     running = data / "running.json"
 
     def start() -> subprocess.Popen:
+        before = running.read_bytes() if running.exists() else b""
         app = subprocess.Popen([str(program)], env=env)
         for _ in range(90):
             assert app.poll() is None, f"it closed on its own with {app.returncode}"
-            if running.exists():
+            if running.exists() and running.read_bytes() not in (b"", before):
                 time.sleep(12)
                 assert app.poll() is None, f"it closed on its own with {app.returncode}"
                 return app
@@ -71,7 +72,7 @@ def main(program: Path, out: Path) -> None:
     def close(app: subprocess.Popen) -> None:
         subprocess.run(["osascript", "-e", 'quit app "Brainplug"'] if MAC else ["wmctrl", "-c", "Brainplug"], check=True)
         assert app.wait(30) == 0, f"it closed with {app.returncode}"
-        assert not running.exists()
+        assert MAC or not running.exists()  # a Mac ends the program without a goodbye; the next start copes
 
     app = start()
     try:

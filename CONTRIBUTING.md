@@ -97,11 +97,16 @@ and reject skips, and run `python -m ruff check .`.
 
 `packaging/brainplug.spec` (PyInstaller) puts Python, the package and two programs in one folder:
 `Brainplug`, the window, and `brainplug-cli`, the command line, which is what assistants start.
-`packaging/windows/brainplug.iss` (Inno Setup) makes the Windows installer from it.
-[.github/workflows/desktop.yml](.github/workflows/desktop.yml) builds it, installs it on a clean
-Windows and drives it with `packaging/check_installed.py`; the installer and screenshots stay with
-the run. It is not signed yet. The same recipe is meant for Mac and Linux, but nothing builds or
-checks it there yet.
+`packaging/windows/brainplug.iss` (Inno Setup) makes the Windows installer from it, the same recipe
+makes `Brainplug.app` on a Mac, and `packaging/linux/appimage.sh` wraps it as an AppImage.
+[.github/workflows/desktop.yml](.github/workflows/desktop.yml) builds the four files, installs each on
+a clean computer and uses it: on Windows `packaging/check_installed.py` drives the window, dialogs
+included; on Mac and Linux `packaging/check_window.py` opens it, asks for a map and looks at a picture
+of the screen, so dropping files and the file dialogs are not checked there. Nothing is signed yet.
+
+Publishing a GitHub release adds the files to it, always under the same names, because the README and
+the website link to `releases/latest/download/`. Publish it as a pre-release: once the files are
+there, the workflow makes it the latest, so the links never point to a release without them.
 
 ## Broken exports and new sources
 
