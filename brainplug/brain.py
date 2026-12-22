@@ -110,7 +110,7 @@ def place_cluster(anchor: np.ndarray, local: np.ndarray, radius: float,
 GALAXY_RADIUS = 1.9
 # Like the Milky Way: a central bar, and arms that wind out from it. The viewer draws the same
 # spiral around the items (templates/viewer.html).
-ARMS, WIND, BAR = 4, 2.7, 0.5
+ARMS, WIND, BAR = 4, 4.2, 0.5
 
 
 def galaxy(labels: np.ndarray, when: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
@@ -123,9 +123,9 @@ def galaxy(labels: np.ndarray, when: np.ndarray, k: int, rng: np.random.Generato
     rho = BAR + (GALAXY_RADIUS - BAR) * ((order + 0.5) / max(1, n)) ** 0.8
     rho = rho + rng.normal(scale=0.012 + 0.012 * rho, size=n)
     lanes = int(np.ceil(k / ARMS))  # each arm carries every fourth topic, each in its own lane
-    lane = (labels // ARMS - (lanes - 1) / 2) * 0.44 / max(1, lanes)
-    angle = 2 * np.pi * (labels % ARMS) / ARMS + lane + rng.normal(scale=0.07, size=n)
-    angle += WIND * np.log(rho / BAR)
+    lane = (labels // ARMS - (lanes - 1) / 2) * 0.66 / max(1, lanes)
+    angle = 2 * np.pi * (labels % ARMS) / ARMS + lane + rng.normal(scale=0.12, size=n)
+    angle -= WIND * np.log(rho / BAR)
     y = rng.normal(scale=0.035, size=n) * (1.25 - 0.4 * rho / GALAXY_RADIUS)
     return np.column_stack([rho * np.cos(angle), y, rho * np.sin(angle)])
 

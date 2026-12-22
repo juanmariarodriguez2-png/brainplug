@@ -692,36 +692,42 @@ function noise(x, z) {
 }
 const clumps = (x, z) => 0.55 * noise(x * 3 + 9, z * 3 + 9) + 0.3 * noise(x * 7 + 31, z * 7) + 0.15 * noise(x * 16, z * 16 + 17);
 
-const ARMS = 4, WIND = 2.7, BAR = 0.5;  // as in brainplug/brain.py, so your items sit on the arms
+const ARMS = 4, WIND = 4.2, BAR = 0.5;  // as in brainplug/brain.py, so your items sit on the arms
 function galaxyDust(max) {
   const out = dustList(max), colour = new Uint8Array(max * 3);
   const add = (x, y, z, size, alpha, c, tg, tn) => { colour.set(c.map(v => 255 * clamp01(v)), out.n * 3); out.add(x, y, z, 0, 0, 0, size, alpha, tg, tn); };
+  const knots = Array.from({ length: 60 }, (_, i) => {
+    const r = 0.62 + 1.4 * rnd() ** 0.8, a = TAU * (i % ARMS) / ARMS - WIND * Math.log(r / BAR) + 0.2 * gauss();
+    return [r * Math.cos(a), r * Math.sin(a)];
+  });
   while (out.n < max) {
     const kind = out.n / max;  // the caller shuffles the points, so any share of them keeps the mix
-    if (kind < 0.17) {         // the bar, with a rounder bulge in the middle
-      const glow = rnd() < 0.006, bulge = glow || rnd() < 0.45, s = bulge ? 0.13 : 1, w = rnd();
-      const x = bulge ? gauss() * s : 0.54 * (2 * rnd() - 1), thin = bulge ? 0.10 : 0.075 * (1 - 0.5 * Math.abs(x) / 0.52);
-      const z = gauss() * thin, r = Math.hypot(x, z);
-      add(x, gauss() * (bulge ? 0.075 : 0.035), z, glow ? 40 + 30 * rnd() : 1.2 + 0.8 * rnd(), glow ? 0.05 : 0.2 + 0.25 * rnd() + 0.15 * clamp01(r * 2.5 - 0.2), [1, 0.70 + 0.18 * w, 0.40 + 0.34 * w]);
-    } else if (kind < 0.93) {  // disc: stars, and soft gas for the last few
-      const gas = kind > 0.912, r = 0.36 - 0.42 * Math.log((rnd() + 1e-9) * (rnd() + 1e-9));
-      if (r > 2.75) continue;
+    if (kind < 0.15) {         // the bar, in a round, golden haze
+      const u = rnd(), w = rnd(), haze = u < 0.009, core = !haze && u < 0.22, round = !haze && !core && u < 0.42;
+      const spread = haze ? 0.17 : core ? 0.075 : 0.21, x = haze || core || round ? gauss() * spread : 0.50 * (2 * rnd() - 1);
+      const z = haze || core || round ? gauss() * spread : gauss() * 0.06 * (1.1 - Math.abs(x));
+      add(x, gauss() * (core ? 0.05 : 0.03), z, haze ? 50 + 40 * rnd() : 1.2 + 0.8 * rnd(), haze ? 0.046 : round ? 0.08 + 0.12 * rnd() : core ? 0.2 + 0.3 * rnd() : 0.35 + 0.45 * rnd(),
+        [1, 0.72 + 0.16 * w, 0.44 + 0.30 * w]);
+    } else if (kind < 0.165) { // rosy knots where stars are born
+      const q = knots[Math.floor(rnd() * knots.length)], glow = rnd() < 0.05, c = glow ? 0.008 : 0.016 * (1 + rnd());
+      add(q[0] + gauss() * c, gauss() * 0.01, q[1] + gauss() * c, glow ? 13 + 8 * rnd() : 1.4 + 1.2 * rnd(), glow ? 0.26 : 0.5 + 0.5 * rnd(), rnd() < 0.7 ? [1, 0.36, 0.48] : [1, 0.85, 0.9]);
+    } else if (kind < 0.93) {  // disc: stars, and the soft slate-blue gas that fills it
+      const gas = kind > 0.900, r = 0.30 - 0.62 * Math.log((rnd() + 1e-9) * (rnd() + 1e-9));
+      if (r > 2.45) continue;
       const a = TAU * rnd(), x = r * Math.cos(a), z = r * Math.sin(a), c = clumps(x, z);
-      const turn = (a - WIND * Math.log(r / BAR)) / TAU * ARMS + 0.32 * (noise(x * 2.2, z * 2.2) - 0.5), near = Math.round(turn), off = turn - near;  // -0.5 to 0.5 across an arm
-      // Two great arms from the ends of the bar and two lesser ones; each breaks up at its own distance.
-      const great = (near & 1) === 0, reach = (great ? 2.15 : 1.75) + 0.7 * (noise(near * 5 + 3 + a, 7) - 0.5);
-      const arm = Math.exp(-((off / (great ? 0.15 : 0.12)) ** 2)) * (great ? 1 : 0.7) * clamp01((reach - r) / 0.5 + 0.12) * clamp01((r - (great ? 0.40 : 0.62)) / 0.15);
-      const lane = Math.exp(-(((off + 0.17) / 0.05) ** 2)), spur = clamp01((c - 0.58) * 5) * 0.22 * clamp01((2.3 - r) / 0.6);
-      if (rnd() > (0.035 * clamp01((2.4 - r) / 0.8) + spur + arm * clamp01((c - 0.22) * 2.6)) * (1 - 0.85 * lane)) continue;
-      const y = gauss() * 0.024, [k, tn, d2] = nearest(x, 0, z, 3), warm = Math.exp(-(r - 0.3) / 0.45);
+      const turn = (a + WIND * Math.log(r / BAR)) / TAU * ARMS + 0.36 * (noise(x * 2.4, z * 2.4) - 0.5), near = Math.round(turn), off = turn - near;  // -0.5 to 0.5 across an arm
+      const great = (near & 1) === 0, edge = clamp01((2.2 + 0.25 * (noise(a * 1.5 + 9, near + 5) - 0.5) - r) / 0.4), open = clamp01((r - 0.36) / 0.2);
+      const arm = Math.exp(-((off / (great ? 0.19 : 0.16)) ** 2)) * (great ? 1 : 0.75) * clamp01(0.25 + (c - 0.3) * 2.4);
+      const lane = Math.exp(-(((off + 0.21) / 0.06) ** 2)) * clamp01((c - 0.36) * 5);  // dark dust on the inner side of each arm
+      if (rnd() > (gas ? 0.55 + 0.45 * arm : 0.10 + 0.90 * arm) * edge * open * (1 - 0.75 * lane)) continue;
+      const y = gauss() * 0.02, [k, tn, d2] = nearest(x, 0, z, 3), warm = Math.exp(-(r - 0.3) / 0.22);
       if (gas) {
-        const pink = c > 0.58 && arm > 0.4;
-        add(x, y, z, 26 + 32 * rnd(), 0.042, pink ? [1, 0.35, 0.55] : [0.35 + 0.6 * warm, 0.45 + 0.25 * warm, 0.95 - 0.4 * warm], tag(k, 0.8 * Math.exp(-d2 / 0.05)), tn);
+        add(x, y, z, 42 + 34 * rnd(), 0.05 * (0.5 + 0.5 * edge) * (0.65 + 0.5 * arm), [0.32 + 0.5 * warm, 0.46 + 0.2 * warm, 0.74 - 0.25 * warm], tag(k, 0.25 * Math.exp(-d2 / 0.03)), tn);
         continue;
       }
-      const hot = rnd() < 0.03, w = rnd() * 0.25, rosy = c > 0.62 && rnd() < 0.25;
-      add(x, y, z, hot ? 2.6 + 1.4 * rnd() : 1.1 + 0.9 * rnd(), (hot ? 0.9 : 0.32 + 0.6 * rnd()) * (0.55 + 0.45 * arm),
-        rosy ? [1, 0.5, 0.65] : [0.62 + 0.38 * warm + w, 0.74 + 0.08 * warm + w * 0.6, 1 - 0.35 * warm], tag(k, 0.75 * Math.exp(-d2 / 0.025)), tn);
+      const hot = rnd() < 0.09 * arm + 0.004, w = rnd() * 0.25, dusty = lane > 0.4;
+      add(x, y, z, hot ? 2.4 + 1.8 * rnd() : 1.1 + 0.8 * rnd(), (hot ? 0.95 : 0.3 + 0.65 * rnd()) * (0.35 + 0.65 * arm),
+        dusty ? [0.62, 0.38, 0.30] : hot ? [0.85, 0.94, 1] : [0.52 + 0.45 * warm + w, 0.68 + 0.12 * warm + w * 0.7, 0.95 - 0.3 * warm], hot ? -1 : tag(k, 0.5 * Math.exp(-d2 / 0.012)), tn);
     } else if (kind < 0.96) {  // thin halo
       const r = 0.4 + 2.4 * rnd() ** 1.5, a = TAU * rnd(), c = 2 * rnd() - 1, s = Math.sqrt(1 - c * c);
       add(r * s * Math.cos(a), r * c * 0.5, r * s * Math.sin(a), 1.2, 0.12 + 0.2 * rnd(), [0.9, 0.85, 0.8]);
@@ -765,7 +771,7 @@ const dustVert = `
     }
     vec4 b = tint(tie.x, tie.y), g = tint(tie.z, tie.w);
     vec3 cb = mix(vec3(0.62, 0.70, 0.95), b.rgb, b.a), cg = mix(color, g.rgb, g.a);
-    cb = mix(cb, flowAt(position, 0.0), 0.85 * flowing(tie.x, b.a)); cg = mix(cg, flowAt(pos2, 1.0), 0.6 * flowing(tie.z, g.a) * smoothstep(0.35, 0.8, length(pos2.xz)) * step(length(pos2), 6.0));
+    cb = mix(cb, flowAt(position, 0.0), 0.85 * flowing(tie.x, b.a)); cg = mix(cg, flowAt(pos2, 1.0), 0.38 * flowing(tie.z, g.a) * smoothstep(0.45, 0.9, length(pos2.xz)) * (look.z > 12.0 ? 0.45 : 1.0) * step(length(pos2), 6.0));
     float twinkle = 0.86 + 0.14 * sin(uTime * 1.4 + position.y * 40.0 + position.z * 23.0);
     float size = mix(look.x, look.z, uMorph) * uScale / -mv.z, seen = max(size, 1.35);
     float a = mix(1.7 * look.y * light, 1.15 * look.w, uMorph) * twinkle * uGain * (size * size) / (seen * seen);
@@ -1003,11 +1009,11 @@ function openItem(i) { show('brain'); if (!vis[i]) { S.focus = -1; S.q = ''; $('
 
 /* ---------------------------------------------------- layout, time-lapse */
 document.querySelectorAll('#layout button').forEach(b => b.onclick = () => setLayout(+b.dataset.m));
-const camDist = m => narrow() ? 7.4 + 4.6 * m : 4.8 + 1.5 * m;
+const camDist = m => narrow() ? 7.4 + 4.6 * m : 4.8 + 2.1 * m;
 function setLayout(m) {
   S.morphTo = m;
   document.querySelectorAll('#layout button').forEach(b => b.classList.toggle('on', +b.dataset.m === m));
-  pitchTo = m ? 0.80 : 0.18; distTo = camDist(m); gliding = true;
+  pitchTo = m ? 1.2 : 0.18; distTo = camDist(m); gliding = true;
 }
 const tns = P.map(p => p[8]).sort((a, b) => a - b);
 const t0 = Date.parse(N.first), t1 = Date.parse(N.last);
@@ -1377,7 +1383,7 @@ window.__bp = {
   ready: true, state: S, show, select, openItem, setLayout, setCut,
   scenery: () => ({ drawn: Math.floor(DUST * dustShare), total: DUST, on: dustCloud.visible, rgb: U.uRgb.value > 0 }),
   pause: () => { autoRotate = false; clearTimeout(idle); }, yaw: y => { yaw = y; },
-  morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 0.62 * m; dist = distTo = camDist(m); gliding = false; },
+  morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 1.02 * m; dist = distTo = camDist(m); gliding = false; },
   project: i => { const s = screen(place(i, new THREE.Vector3())); return { x: s.x, y: s.y }; },
 };
 </script>

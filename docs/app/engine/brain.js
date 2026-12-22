@@ -8,7 +8,7 @@ const SPINE_RADIUS = [0.13, 0.12, 0.09, 0.07, 0.06];
 const CEREBRUM = [...HEMISPHERES, ...TEMPORAL];
 export const GALAXY_RADIUS = 1.9;
 // Like the Milky Way: a central bar, and arms that wind out from it. The viewer draws the same spiral.
-const ARMS = 4, WIND = 2.7, BAR = 0.5;
+const ARMS = 4, WIND = 4.2, BAR = 0.5;
 
 /** Small seeded random generator with the few distributions the layout needs. */
 export function makeRng(seed) {
@@ -98,8 +98,8 @@ export function galaxy(labels, when, k, rng) {
   return Array.from(labels, (label, i) => {
     let rho = BAR + (GALAXY_RADIUS - BAR) * ((order[i] + 0.5) / n) ** 0.8;
     rho += rng.normal(0.012 + 0.012 * rho);
-    const lane = (Math.floor(label / ARMS) - (lanes - 1) / 2) * 0.44 / Math.max(1, lanes);
-    const angle = 2 * Math.PI * (label % ARMS) / ARMS + lane + rng.normal(0.07) + WIND * Math.log(rho / BAR);
+    const lane = (Math.floor(label / ARMS) - (lanes - 1) / 2) * 0.66 / Math.max(1, lanes);
+    const angle = 2 * Math.PI * (label % ARMS) / ARMS + lane + rng.normal(0.12) - WIND * Math.log(rho / BAR);
     const y = rng.normal(0.035) * (1.25 - 0.4 * rho / GALAXY_RADIUS);
     return [rho * Math.cos(angle), y, rho * Math.sin(angle)];
   });
