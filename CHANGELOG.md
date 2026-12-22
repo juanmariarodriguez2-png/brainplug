@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **A brain and a galaxy with real detail.** The brain now has a folded cortex, two hemispheres, a
+  cerebellum with its leaves, a brainstem and a spinal cord with nerve roots, lit so the folds read as
+  a solid surface. The galaxy has a warm bulge, spiral arms, dust lanes and gas. Up to 300,000 fine
+  points draw them (80,000 on phones), and slower computers draw fewer.
+- That dust is scenery and is never counted or opened: only the bright shapes are yours. It takes the
+  colour of the topic next to it, follows the filters and the time-lapse, and **Scenery** hides it.
+- The galaxy spreads items by the order of their dates, so a record written mostly this month fills
+  the disc instead of crowding the rim.
+- Topic names no longer overlap: where two meet, the larger topic is shown.
+- Generated files are about 250 KB smaller, because the outline is now computed when they open.
+
 ## 0.6.2 — 2026-12-22
 
 - **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not

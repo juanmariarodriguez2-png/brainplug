@@ -633,6 +633,5 @@ export function analyse(items, options = {}) {
     numbers: summary(items, dated, isPrivate),
     topics, points, items: itemsOut, edges, spine, months, waves,
     review: review(items, labels, dated, k, edges, topicBridges(Z, d, labels, k)),
-    shell: brain.shell(15000, 3 + seed).flat().map(v => round(v, 3)),
   };
 }

@@ -8,6 +8,7 @@ const SPINE_PATH = [[0, -0.30, -0.22], [0, -0.70, -0.32], [0, -1.05, -0.40], [0,
 const SPINE_RADIUS = [0.13, 0.12, 0.09, 0.07, 0.06];
 const CEREBRUM = [...HEMISPHERES, ...TEMPORAL];
 export const GALAXY_RADIUS = 1.9;
+const ARMS = 4, WIND = 2.2;  // the viewer draws the same spiral around the items
 
 /** Small seeded random generator with the few distributions the layout needs. */
 export function makeRng(seed) {
@@ -88,46 +89,18 @@ const unit = rng => {
   const d = [rng.normal(), rng.normal(), rng.normal()], len = Math.hypot(...d) + 1e-9;
   return d.map(v => v / len);
 };
-const folds = ([x, y, z], freq) => Math.sin(freq * x + 2.1 * Math.sin(1.7 * freq * z))
-  * Math.sin(freq * 0.9 * y + 1.3 * Math.cos(1.3 * freq * x)) + 0.5 * Math.sin(freq * 1.9 * z + 0.7 * y);
-
-function ellipsoidSurface(n, [c, r], rng, freq = 9, depth = 0.05) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const d = unit(rng), f = folds(d, freq);
-    if (f > -0.15) out.push([0, 1, 2].map(a => c[a] + d[a] * r[a] * (1 + depth * f)));  // keep the ridges
-  }
-  return out;
-}
-
-/** Decorative outline of the brain: surface points with fake folds. */
-export function shell(n = 15000, seed = 3) {
-  const rng = makeRng(seed);
-  const parts = [];
-  for (const h of HEMISPHERES) {
-    parts.push(...ellipsoidSurface(Math.floor(n * 0.36), h, rng)
-      .filter(p => !(Math.abs(p[0]) < 0.05 && p[1] > -0.1) && Math.sign(p[0]) === Math.sign(h[0][0])));
-  }
-  TEMPORAL.forEach((t, i) => {
-    parts.push(...ellipsoidSurface(Math.floor(n * 0.08), t, rng, 11).filter(p => !insideCerebrum(p[0], p[1], p[2], 2 + i)));
-  });
-  const [c, r] = CEREBELLUM;
-  for (let i = 0, m = Math.floor(n * 0.12); i < m; i++) {
-    const d = unit(rng), folia = 1 + 0.06 * Math.sin(38 * d[1]);
-    const p = [0, 1, 2].map(a => c[a] + d[a] * r[a] * folia);
-    if (!insideCerebrum(...p)) parts.push(p);
-  }
-  parts.push(...spinePoints(Math.floor(n * 0.06), rng, 1.0));
-  return parts;
-}
-
-/** One spiral arm per topic; `when` is 0..1, so the galaxy grows outwards in time. */
+/** Topics along the arms of a spiral, old ideas near the core and new ones at the rim. The radius
+ *  follows the order of the dates (`when`), so a record written mostly this month still fills it. */
 export function galaxy(labels, when, k, rng) {
+  const n = when.length, order = new Array(n);
+  Array.from(when, (w, i) => i).sort((a, b) => when[a] - when[b] || a - b).forEach((i, rank) => { order[i] = rank; });
   return Array.from(labels, (label, i) => {
-    let rho = 0.42 + (GALAXY_RADIUS - 0.42) * when[i] ** 0.8;
-    const angle = 2 * Math.PI * label / Math.max(1, k) + 1.75 * rho + rng.normal(0.13);
-    rho += rng.normal(0.035 + 0.03 * rho);
-    const y = rng.normal(0.05) * (1.25 - 0.4 * rho / GALAXY_RADIUS);
+    let rho = 0.42 + (GALAXY_RADIUS - 0.42) * ((order[i] + 0.5) / n) ** 0.75;
+    rho += rng.normal(0.02 + 0.02 * rho);
+    let angle = 2 * Math.PI * label / Math.max(1, k) + rng.normal(0.16);
+    angle -= 0.75 * Math.sin(ARMS * angle) / ARMS;  // pull the topics towards the nearest arm
+    angle += WIND * Math.log(rho / 0.3);
+    const y = rng.normal(0.04) * (1.25 - 0.4 * rho / GALAXY_RADIUS);
     return [rho * Math.cos(angle), y, rho * Math.sin(angle)];
   });
 }
