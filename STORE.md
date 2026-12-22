@@ -11,7 +11,7 @@ dashboard. Homepage: https://brainplug.app/.
 
 Privacy policy URL: https://brainplug.app/privacy.html
 
-Support: https://github.com/juanmariarodriguez2-png/brainplug/issues
+Support: https://github.com/juanrde/brainplug/issues
 
 ## English listing
 
@@ -54,7 +54,7 @@ browser tests use stand-in pages, not the live services.
 
 Brainplug is open source under the MIT licence. Privacy policy:
 https://brainplug.app/privacy.html. Questions or bugs:
-https://github.com/juanmariarodriguez2-png/brainplug/issues.
+https://github.com/juanrde/brainplug/issues.
 
 ### Privacy practices — English
 
@@ -182,7 +182,7 @@ reales.
 
 Brainplug es código abierto con licencia MIT. Política de privacidad:
 https://brainplug.app/privacy.html. Consultas o errores:
-https://github.com/juanmariarodriguez2-png/brainplug/issues.
+https://github.com/juanrde/brainplug/issues.
 
 ### Prácticas de privacidad — español
 

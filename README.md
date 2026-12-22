@@ -1,4 +1,4 @@
-<!-- mcp-name: io.github.juanmariarodriguez2-png/brainplug -->
+<!-- mcp-name: io.github.juanrde/brainplug -->
 # Brainplug
 
 **Plug your brain into any AI.** A second brain for you and for your AI assistants: Brainplug turns your AI chats, notes,
