@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Several computers, one brain.** With `--share`, `connect`, `mcp` and the new `brainplug share`
+  write what each computer read into a folder they all see (Google Drive, iCloud, a USB stick…)
+  and read what the others wrote, each thing once: chats are merged, an edited note is kept in
+  its newest version, copies are dropped. The same text is also written as plain files a phone
+  can read through Claude's connector to that service. Off by default; private notes and what
+  you left out are never written there. The web app reads such a folder too.
+
 ## 0.6.2 — 2026-12-22
 
 - **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not

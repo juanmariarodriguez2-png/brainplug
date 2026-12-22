@@ -59,10 +59,13 @@ def read_config(path: str | Path = CONFIG) -> Options:
     return Options(**data)
 
 
-def fingerprint(inputs: list[str]) -> str:
-    """Changes whenever a file under the inputs is added, removed or modified."""
+def fingerprint(inputs: list[str], ignore: list[Path] | None = None) -> str:
+    """Changes whenever a file under the inputs is added, removed or modified. ``ignore`` are files and
+    folders Brainplug writes there itself: only the absence of the first counts."""
     h = hashlib.sha1()
     count = 0
+    if ignore and not ignore[0].exists():
+        h.update(b"not written yet")
     for raw in inputs:
         root = Path(raw)
         if not root.exists():
@@ -72,6 +75,8 @@ def fingerprint(inputs: list[str]) -> str:
             p for p in root.rglob("*")
             if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts))
         for p in files:
+            if ignore and any(p.is_relative_to(own) for own in ignore):
+                continue
             try:
                 st = p.stat()
             except OSError:

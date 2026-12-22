@@ -10,7 +10,7 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 from zoneinfo import ZoneInfo
 
 from . import analysis, sources
@@ -51,10 +51,10 @@ def describe(items: list[sources.Item]) -> str:
     return f"Loaded {len(items)} items" + (": " + ", ".join(parts) if parts else "") + "."
 
 
-def load(o: Options, say: Callable[[str], None] = print) -> list[sources.Item]:
+def load(o: Options, say: Callable[[str], None] = print, leave: Iterable[Path] = ()) -> list[sources.Item]:
     notes: list[str] = []
     inputs = list(o.inputs) + ([str(p) for p in sources.session_folders()] if o.sessions else [])
-    items = sources.load(inputs, me=o.me, pdf=o.pdf, notes=notes)
+    items = sources.load(inputs, me=o.me, pdf=o.pdf, notes=notes, leave=leave)
     if o.notion:
         from .notion_api import load_notion
         known = {i.id for i in items}
