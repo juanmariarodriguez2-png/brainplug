@@ -71,6 +71,20 @@ def test_connect_adds_brainplug_to_every_assistant_found(home, tmp_path, monkeyp
     assert "would be added" in capsys.readouterr().out and not (home / ".codeium" / "windsurf" / "mcp_config.json").exists()
 
 
+def test_connect_reads_pdfs_only_when_asked(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(bc.shutil, "which", fake_which({"brainplug": "/opt/tools/brainplug"}))
+    vault = tmp_path / "Vault"
+    vault.mkdir()
+    (home / ".cursor").mkdir()
+    args = lambda: json.loads((home / ".cursor" / "mcp.json").read_text())["mcpServers"]["brainplug"]["args"]  # noqa: E731
+    assert main(["connect", str(vault), "--pdf"]) == 0 and "--pdf" in args()
+    assert "reads your PDFs" in capsys.readouterr().out
+    monkeypatch.setattr(bc, "_handshake", lambda *a: (True, "answered"))
+    main(["doctor", str(vault)])
+    assert "read the PDFs in your vault too" in capsys.readouterr().out
+    assert main(["connect", str(vault)]) == 0 and "--pdf" not in args()
+
+
 def test_connect_leaves_a_file_it_cannot_read(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(bc.shutil, "which", fake_which({}))
     settings = bc._app_config("Code/User")

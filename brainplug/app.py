@@ -35,8 +35,9 @@ class State:
         self.result: str | None = None
 
     def reset(self) -> None:
+        """Start with an empty folder: a new one, because Windows keeps a copy that is still in use."""
         shutil.rmtree(self.uploads, ignore_errors=True)
-        self.uploads.mkdir()
+        self.uploads = Path(tempfile.mkdtemp(prefix="uploads_", dir=self.dir))
 
     def close(self) -> None:
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -152,8 +153,11 @@ def make_handler(state: State):
                 return
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if path == "/reset":
-                state.reset()
-                self._send(200, json.dumps({"ok": True}))
+                try:
+                    state.reset()
+                    self._send(200, json.dumps({"ok": True}))
+                except OSError as err:  # such as a full disk: the page shows the reason
+                    self._send(200, json.dumps({"ok": False, "error": str(err)}))
             elif path == "/build":
                 try:
                     self._send(200, json.dumps(build(state, json.loads(raw or b"{}"))))

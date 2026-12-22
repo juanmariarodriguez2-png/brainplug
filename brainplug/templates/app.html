@@ -49,6 +49,7 @@
   #done h2 { margin: 0 0 8px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
   #done li { font-size: 14.5px; margin: 4px 0; color: var(--soft); }
   #notes { color: #ffb62e; font-size: 14px; margin: 8px 0 0; }
+  .left { max-height: 180px; overflow: auto; margin: 6px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
   ul { padding-left: 18px; }
   @media (max-width: 600px) { .opts { grid-template-columns: 1fr; } }
 </style>
@@ -93,7 +94,7 @@
   <div id="done">
     <h2 data-t="done"></h2>
     <p class="muted" id="sum"></p>
-    <p id="notes"></p>
+    <div id="notes"></div>
     <ul id="topicList"></ul>
     <div class="rowb" style="justify-content:flex-start">
       <a class="btn" id="open" target="_blank" data-t="open"></a>
@@ -118,7 +119,7 @@ const T = ES ? {
   go: 'Crear mi brainplug', clear: 'Vaciar', done: 'Listo', open: 'Abrir mi brainplug', save: 'Descargar HTML',
   foot: 'Funciona solo en 127.0.0.1. Cierra la terminal (Ctrl+C) para parar y borrar las copias temporales.',
   copying: (a, b) => `Copiando ${a} de ${b}…`, analysing: 'Analizando… (los buzones grandes pueden tardar unos minutos)',
-  skipped: (n, names) => `No se ${n === 1 ? 'pudo leer 1 archivo, que se ha quedado' : `pudieron leer ${n} archivos, que se han quedado`} fuera: ${names}. Suele pasar si está abierto en otro programa, si cambió después de elegirlo o si aún no se ha descargado de la nube (OneDrive…).`,
+  skipped: n => `No se ${n === 1 ? 'pudo leer 1 archivo, que se ha quedado' : `pudieron leer ${n} archivos, que se han quedado`} fuera. Suele pasar si está abierto en otro programa, si cambió después de elegirlo o si aún no se ha descargado de la nube (OneDrive…).`,
   gone: 'Brainplug ya no responde. Mira si su ventana de terminal sigue abierta; si no, ejecuta otra vez: brainplug app',
   none: 'Añade primero algún archivo o carpeta.', summary: (n, s) => `${n} elementos · ${s}`, filesN: n => `${n} archivos listos`,
 } : {
@@ -134,7 +135,7 @@ const T = ES ? {
   go: 'Build my brainplug', clear: 'Clear', done: 'Done', open: 'Open my brainplug', save: 'Download HTML',
   foot: 'Runs on 127.0.0.1 only. Close the terminal (Ctrl+C) to stop and delete the temporary copies.',
   copying: (a, b) => `Copying ${a} of ${b}…`, analysing: 'Analysing… (large mailboxes can take a few minutes)',
-  skipped: (n, names) => `${n === 1 ? '1 file could not be read and was' : `${n} files could not be read and were`} left out: ${names}. That usually means it is open in another program, changed after you chose it, or is not downloaded from the cloud yet (OneDrive…).`,
+  skipped: n => `${n === 1 ? '1 file could not be read and was' : `${n} files could not be read and were`} left out. That usually means it is open in another program, changed after you chose it, or is not downloaded from the cloud yet (OneDrive…).`,
   gone: 'Brainplug is not answering any more. Check that its terminal window is still open; if not, run again: brainplug app',
   none: 'Add a file or folder first.', summary: (n, s) => `${n} items · ${s}`, filesN: n => `${n} files ready`,
 };
@@ -164,9 +165,16 @@ function list() {
   const groups = new Map();
   shown.forEach(q => { const root = q.path.split('/')[0]; const g = groups.get(root) || { n: 0, size: 0 }; g.n++; g.size += q.file.size; groups.set(root, g); });
   $('files').innerHTML = [...groups].map(([name, g]) => `<div><span>${name.replace(/[<>&]/g, '')}${g.n > 1 ? ` (${g.n})` : ''}</span><span>${g.size < 1e6 ? Math.max(1, Math.round(g.size / 1e3)) + ' KB' : (g.size / 1e6).toFixed(1) + ' MB'}</span></div>`).join('');
-  $('status').className = ''; $('status').textContent = [shown.length ? T.filesN(shown.length) : '', unread.length ? leftOut(unread) : ''].filter(Boolean).join('. ');
+  $('status').className = ''; tell($('status'), shown.length ? [T.filesN(shown.length)] : [], unread);
 }
-const leftOut = names => T.skipped(names.length, names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : ''));
+function tell(el, texts, names) {  // what happened, and every file left out by name
+  el.textContent = [...texts, ...(names.length ? [T.skipped(names.length)] : [])].join(' ');
+  if (!names.length) return;
+  const ul = document.createElement('ul');
+  ul.className = 'left';
+  names.forEach(name => { ul.appendChild(document.createElement('li')).textContent = name; });
+  el.appendChild(ul);
+}
 const readAll = reader => new Promise((res, rej) => reader.readEntries(res, rej));
 async function walk(entry, prefix) {  // one that cannot be opened is named, and the rest goes on
   try { await visit(entry, prefix); } catch { unread.push(prefix + entry.name); }
@@ -191,7 +199,7 @@ drop.addEventListener('drop', async e => {
 $('pickFiles').onclick = () => $('inFiles').click();
 $('pickFolder').onclick = () => $('inFolder').click();
 ['inFiles', 'inFolder'].forEach(id => $(id).addEventListener('change', e => { [...e.target.files].forEach(f => add(f, f.webkitRelativePath || f.name)); e.target.value = ''; list(); }));
-$('clear').onclick = async () => { queue.length = 0; unread.length = 0; marked.clear(); await api('/reset', { method: 'POST' }); list(); $('done').style.display = 'none'; };
+$('clear').onclick = async () => { queue.length = 0; unread.length = 0; marked.clear(); await api('/reset', { method: 'POST' }).catch(() => {}); list(); $('done').style.display = 'none'; };
 
 $('go').onclick = async () => {
   const paths = $('paths').value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -203,7 +211,8 @@ $('go').onclick = async () => {
   let copied = 0;
   const reach = (path, opts) => api(path, opts).catch(() => { throw new Error(T.gone); });
   try {
-    await reach('/reset', { method: 'POST' });
+    const empty = await (await reach('/reset', { method: 'POST' })).json();
+    if (!empty.ok) throw new Error(empty.error);
     for (let i = 0; i < queue.length; i++) {
       status.textContent = T.copying(i + 1, queue.length);
       const r = await api('/upload?name=' + encodeURIComponent(queue[i].path), { method: 'PUT', body: queue[i].file }).catch(() => null);
@@ -211,7 +220,7 @@ $('go').onclick = async () => {
       if (!r || !r.ok) skipped.push(queue[i].path);
       else if (!queue[i].hidden) copied++;
     }
-    if (skipped.length && !paths.length && !copied) throw new Error(leftOut(skipped));
+    if (skipped.length && !paths.length && !copied) { status.className = 'err'; tell(status, [], skipped); return; }
     status.textContent = T.analysing;
     const res = await (await reach('/build', { method: 'POST', body: JSON.stringify({
       paths, title: $('title').value, lang: $('lang').value, me: $('me').value,
@@ -220,7 +229,7 @@ $('go').onclick = async () => {
     if (!res.ok) throw new Error(res.error);
     status.textContent = '';
     $('sum').textContent = T.summary(res.items.toLocaleString(), res.sources.map(s => `${s.name} ${s.count}`).join(' · '));
-    $('notes').textContent = [...(res.notes || []), ...(skipped.length ? [leftOut(skipped)] : [])].join(' ');
+    tell($('notes'), res.notes || [], skipped);
     $('topicList').innerHTML = res.topics.map(t => `<li>${t.name.replace(/[<>&]/g, '')} <span class="muted">· ${t.count}</span></li>`).join('');
     $('open').href = '/result?t=' + TOKEN; $('save').href = '/result?download=1&t=' + TOKEN;
     $('done').style.display = 'block';

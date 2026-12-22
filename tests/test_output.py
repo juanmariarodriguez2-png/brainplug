@@ -61,3 +61,17 @@ def test_brainplug_log_prints_through_a_pipe_with_an_old_code_page(tmp_path):
         assert 'recall "plans"  → 1 item: Viaje a Tokio ✓ 東京' in done.stdout.decode("utf-8")
     else:
         assert 'recall "plans"  ? 1 item: Viaje a Tokio ? ??' in done.stdout.decode("cp1252")
+
+
+def test_the_app_starts_clean_while_a_copy_is_in_use(monkeypatch):
+    from brainplug import app
+    state = app.State()
+    try:
+        (state.uploads / "Old.md").write_text("still open in another program", encoding="utf-8")
+        with monkeypatch.context() as m:
+            m.setattr(app.shutil, "rmtree", lambda *a, **k: None)  # as on Windows, where it cannot be deleted
+            state.reset()
+        assert list(state.uploads.iterdir()) == []
+    finally:
+        state.close()
+    assert not state.dir.exists()

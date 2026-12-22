@@ -9,6 +9,22 @@
   terminal. `packaging/` builds a Windows installer with everything inside (no Python needed); from
   the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
 
+## 0.6.3 — 2026-12-22
+
+- **Every file left out is named.** `brainplug app` listed only the first five. And a PDF or Word file
+  that was locked, or not downloaded from the cloud yet, was left out of a folder without a word, in
+  every command: it is now named like the rest. A file given on its own no longer stops the others.
+- **No false alarm on Windows.** When Windows kept a temporary copy in use, `brainplug app` said that
+  Brainplug was not answering. It now starts with a new folder and goes on.
+- **Your assistants can read your PDFs.** `brainplug connect <vault> --pdf` includes the PDFs inside your
+  vault. It is off unless you ask, because they are often other people's writing.
+- `connect`, the README and the website say when claude.ai in a browser can use Brainplug: in a chat
+  linked to your computer, while the desktop app is open there.
+- **Coloured text that moves**, like RGB lights, on the website, in the app, in the map and in the
+  extension. It stays still if your system asks for reduced motion.
+- The repository is now github.com/juanrde/brainplug, and the MCP Registry lists Brainplug as
+  `io.github.juanrde/brainplug`. The package on PyPI and its commands keep their names.
+
 ## 0.6.2 — 2026-12-22
 
 - **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not

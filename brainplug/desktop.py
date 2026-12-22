@@ -163,8 +163,8 @@ class Desk:
         o = self.options()
         memory.init(folder, o.lang)
         extra = [p for p in o.inputs if Path(p).exists() and Path(p).resolve() != folder.resolve()]
-        command, args = assistants.server_command(folder, extra, o.sessions)
-        args += [a for me in o.me for a in ("--me", me)] + (["--pdf"] if o.pdf else [])
+        command, args = assistants.server_command(folder, extra, o.sessions, o.pdf)
+        args += [a for me in o.me for a in ("--me", me)]
         done = []
         for client in assistants.clients():
             if client.found():

@@ -407,3 +407,39 @@ def test_a_file_that_cannot_be_read_does_not_stop_a_folder(tmp_path, monkeypatch
     notes = []
     assert [i.title for i in sources.load([tmp_path], notes=notes)] == ["One"]
     assert notes == ["Could not read Two.md, so it was left out (Permission denied)."]
+
+
+def test_a_locked_document_is_named_not_dropped(tmp_path, monkeypatch):
+    (tmp_path / "One.md").write_text("A note about the garden.", encoding="utf-8")
+    for name in ("Essay.pdf", "Essay.docx"):
+        (tmp_path / name).write_bytes(b"locked")
+    import builtins
+    import io
+    real = builtins.open
+
+    def locked(path, *args, **kwargs):
+        if str(path).endswith((".pdf", ".docx")):
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", locked)
+    monkeypatch.setattr(io, "open", locked)  # zipfile opens the Word file with io.open
+    said = {f"Could not read Essay.{kind}, so it was left out (Permission denied)." for kind in ("pdf", "docx")}
+    for inputs in ([tmp_path], [tmp_path / "One.md", tmp_path / "Essay.pdf", tmp_path / "Essay.docx"]):
+        notes = []
+        assert [i.title for i in sources.load(inputs, pdf=True, notes=notes)] == ["One"]
+        assert set(notes) == said
+
+
+def test_an_unchanged_pdf_is_read_once(tmp_path, monkeypatch):
+    import pypdf
+    from helpers import tiny_pdf
+    opened = []
+    real = pypdf.PdfReader
+    monkeypatch.setattr(pypdf, "PdfReader", lambda data: opened.append(1) or real(data))
+    pdf = tmp_path / "Essay.pdf"
+    pdf.write_bytes(tiny_pdf("An essay about the garden and the rain."))
+    first, second = (sources.load([tmp_path], pdf=True) for _ in range(2))
+    assert len(first) == 1 and [i.text for i in first] == [i.text for i in second] and len(opened) == 1
+    pdf.write_bytes(tiny_pdf("Another essay, about kelp forests and the sea."))
+    assert "kelp" in sources.load([tmp_path], pdf=True)[0].text and len(opened) == 2
