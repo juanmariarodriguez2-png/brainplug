@@ -12,6 +12,8 @@ python -m pytest tests/browser -q
 * `test_web_app.py` opens `docs/app/`, adds one file of every supported format, builds the
   brain in the page and checks that the numbers match the Python package, that the result
   renders and that the page talks to no other server.
+* `test_phone.py` opens the web app on an emulated phone: it can be installed, opens and builds
+  without a connection, takes files shared from other apps, and keeps the last result only when installed.
 * `test_local_app.py` opens `brainplug app`, takes away a file after it is chosen, drops one
   that cannot be opened, and checks that each is named and the rest is built.
 * `test_extension.py` loads `extension/` into Chrome, types into stand-in pages served on

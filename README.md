@@ -176,6 +176,9 @@ and folders, and press the button. The whole analysis runs in that tab (`docs/ap
 plain JavaScript). Once the page has loaded it needs no connection, so you can switch your
 wifi off before you add your files, and you can download the result.
 
+On a phone, open the same page and add it to the home screen: it becomes an app with its own icon that
+works without a connection and opens on your last map, kept on that phone only.
+
 For exports of more than about a gigabyte, use the Python version: a browser tab runs out of
 memory before Python does.
 
