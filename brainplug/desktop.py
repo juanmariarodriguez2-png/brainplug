@@ -300,6 +300,10 @@ def run() -> int:
     server, url = start(desk)
     _write(desk.folder / RUNNING, {"url": url, "token": desk.token})
     webview.settings["ALLOW_DOWNLOADS"] = True  # the share card's image; it asks where to save it
+    if sys.platform.startswith("linux"):  # Qt's Chromium: without these, some computers get a window with no map
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --ignore-gpu-blocklist".strip()
+        os.environ.setdefault("QTWEBENGINE_FORCE_USE_GBM", "0")
     if os.environ.get("BRAINPLUG_DEBUG_PORT"):  # lets the tests drive the real window
         webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["BRAINPLUG_DEBUG_PORT"])
     screen = webview.screens[0] if webview.screens else None  # a small screen gets a window that fits in it

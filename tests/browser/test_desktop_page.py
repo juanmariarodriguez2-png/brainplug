@@ -14,11 +14,22 @@ from brainplug import connect, desktop  # noqa: E402
 
 
 def see_map(page):
-    """Wait until the map is drawn, as a person would. Until its first picture is on the screen, Chrome can still
-    send it clicks meant for the page that has just taken its place."""
+    """Wait until the map is drawn, as a person would."""
     from playwright.sync_api import expect
     expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=30000)
-    page.frame(url="**/map**").evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+
+
+def leave_map(page, tab):
+    """Open another tab, and wait until the mouse is its own: until Chrome shows the new picture, which is slow
+    without a graphics card, it still sends clicks to the map that was there."""
+    page.click(tab)
+    page.evaluate("() => { window.mouse = 0; addEventListener('mousemove', () => { window.mouse++; }); }")
+    for step in range(200):
+        page.mouse.move(400 + step, 400)
+        if page.evaluate("window.mouse"):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("the map keeps the mouse")
 
 
 def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
@@ -51,7 +62,7 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             page.click("#go")
             expect(page.locator("#when")).to_contain_text("5 elementos", timeout=60000)
             see_map(page)
-            page.click("#tab-files")
+            leave_map(page, "#tab-files")
             expect(page.locator("#status")).to_contain_text("Se ha dejado fuera .claude.json")
             expect(page.locator("#inputs > div")).to_have_count(7)  # the six, and the folder they came from
             page.click("text=Usar la carpeta")

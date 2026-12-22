@@ -19,7 +19,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\..\dist
-OutputBaseFilename=Brainplug-Setup-{#Version}
+; always the same name, so that the download link never changes; the version is in its properties
+VersionInfoVersion={#Version}
+OutputBaseFilename=Brainplug-Setup
 SetupIconFile=brainplug.ico
 UninstallDisplayIcon={app}\Brainplug.exe
 Compression=lzma2/max

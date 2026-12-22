@@ -117,6 +117,10 @@ def server_command(vault: str | Path | None, inputs: list[str] | None = None,
     args += [str(Path(p).expanduser().resolve()) for p in inputs or []]
     args += (["--sessions"] if sessions else []) + (["--pdf"] if pdf else [])
     if getattr(sys, "frozen", False):  # the installed desktop app: its own command line, next to the window
+        if os.environ.get("APPIMAGE"):  # Linux: inside, its files live only while the window is open
+            return os.environ["APPIMAGE"], args
+        if sys.platform == "darwin" and re.match(r"/Volumes/|.*/AppTranslocation/", sys.executable):
+            raise ValueError("Move Brainplug to your Applications folder first, and open it from there.")
         return str(Path(sys.executable).with_name("brainplug-cli" + (".exe" if os.name == "nt" else ""))), args
     exe = shutil.which(NAME)
     temporary = exe and re.search(r"[\\/](?:uv[\\/]archive-|\.cache[\\/]uv[\\/]|pipx[\\/]\.cache)", exe)

@@ -179,6 +179,7 @@ const SAID = [
   [/^Need at least 3 items/, () => 'Hacen falta al menos 3 notas, chats o documentos para crear el mapa. Añade más, o elige la carpeta entera.'],
   [/^Add at least one/, () => T.none], [/already being built/, () => 'Ya se está creando tu brainplug.'],
   [/^Choose a folder for/, () => T.noVault],
+  [/^Move Brainplug to your Applications/, () => 'Mueve antes Brainplug a la carpeta Aplicaciones y ábrelo desde allí.'],
   [/^ZIP: skipped (.*) \(/, f => `Se ha saltado ${f}, dentro de un ZIP: está dañado o es demasiado grande.`],
   [/^(WhatsApp|Telegram): unsure.*\(seen: (.*)\)\.$/, (app, seen) => `${app}: no se sabe quién eres, así que esos chats se han saltado. Escribe tu nombre tal como sale allí en Más opciones › Quién eres (aparecen: ${seen}).`],
   [/^(WhatsApp|Telegram): kept the messages written by (.*) \(detected/, (app, me) => `${app}: se han leído los mensajes de ${me}. Si no eres tú, escribe tu nombre en Más opciones › Quién eres.`],

@@ -2,7 +2,7 @@ import time
 from conftest import GPU
 from brainplug import connect, desktop
 from helpers import notes_folder
-from test_desktop_page import see_map
+from test_desktop_page import leave_map, see_map
 
 
 def test_race(tmp_path, chrome, monkeypatch):
@@ -26,7 +26,7 @@ def test_race(tmp_path, chrome, monkeypatch):
             page.evaluate("async n=>{inputs=n;listInputs();await build({inputs:n,title:'x',lang:'es',topics:null,me:[],pdf:false,private:false,sessions:false})}", notes)
             page.evaluate(LISTEN)
             see_map(page)
-            page.click("#tab-files")
+            leave_map(page, "#tab-files")
             page.click("text=Usar la carpeta")
             page.wait_for_timeout(300)
             if page.locator("#inputs > div").count() != 1:

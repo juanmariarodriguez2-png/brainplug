@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-22
 
 - **A file Brainplug does not know no longer stops the rest**, such as an app's settings picked by
   mistake among your notes: it is left out and named. On the website too.
@@ -8,6 +8,23 @@
   the brainplug you already have, updates it with one button and connects your assistants without a
   terminal. `packaging/` builds a Windows installer with everything inside (no Python needed); from
   the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
+
+## 0.7.0 — 2026-12-22
+
+- **A brain and a galaxy with real detail.** The brain keeps its shape and is now a dense,
+  luminous cloud: a frayed cortex, a full inside, the cerebellum, the spinal cord, and fans of light that
+  open from the middle of each topic. The galaxy is drawn like the Milky Way seen from
+  above: a round disc with a golden bar, long arms wound around it, blue gas, dark dust and rosy knots
+  where stars are born. Up to 300,000 fine points draw them (80,000 on phones), and slower computers draw fewer.
+- **Colour in motion.** A slow wave of colour, like RGB lights, flows through the dust and the spinal cord.
+  Your items keep the colour of their topic, and choosing a topic stops the wave. The **RGB** button
+  turns it off; it starts off when the system asks for reduced motion.
+- That dust is scenery and is never counted or opened: only the bright shapes are yours. It takes the
+  colour of the topic next to it, follows the filters and the time-lapse, and **Scenery** hides it.
+- The galaxy spreads items by the order of their dates, so a record written mostly this month fills
+  the disc instead of crowding the rim.
+- Topic names no longer overlap: where two meet, the larger topic is shown.
+- Generated files are about 250 KB smaller, because the outline is now computed when they open.
 
 ## 0.6.3 — 2026-12-22
 

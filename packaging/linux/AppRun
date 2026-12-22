@@ -1,0 +1,10 @@
+#!/bin/sh
+# Opened from the desktop it shows the window; with arguments it is the command line, which the assistants start.
+here="$(dirname "$(readlink -f "$0")")/usr/lib/brainplug"
+if [ $# -gt 0 ]; then exec "$here/brainplug-cli" "$@"; fi
+# Ubuntu 23.10 and later only let installed programs use Chromium's sandbox, and an AppImage is not installed.
+# The window shows nothing but Brainplug's own pages, served by this same program.
+if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+  export QTWEBENGINE_DISABLE_SANDBOX=1
+fi
+exec "$here/Brainplug"

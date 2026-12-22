@@ -1,7 +1,10 @@
 name: desktop
-# Builds the Windows installer, installs it on a clean Windows, and drives the installed app.
-# It publishes nothing: the installer stays with the run, under Artifacts.
+# Builds the desktop app for Windows, Mac and Linux, installs each on a clean computer and uses it.
+# The installers stay with the run, under Artifacts. When a GitHub release is published they are also
+# added to it, which is where the website's download buttons point (releases/latest/download/...).
 on:
+  release:
+    types: [published]
   workflow_dispatch:
   push:
     paths: ["brainplug/**", "packaging/**", "pyproject.toml", ".github/workflows/desktop.yml"]
@@ -43,11 +46,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Brainplug-Setup
-          path: dist/Brainplug-Setup-*.exe
+          path: dist/Brainplug-Setup.exe
       - name: Install it, as anyone would
         shell: pwsh
         run: |
-          $setup = (Get-ChildItem dist\Brainplug-Setup-*.exe).FullName
+          $setup = (Get-Item dist\Brainplug-Setup.exe).FullName
           $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
           if ($p.ExitCode) { Get-Content install.log -Tail 40; exit 1 }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Brainplug.lnk")) { throw "No Start menu entry" }
@@ -66,6 +69,127 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-windows
           path: shots/
           if-no-files-found: ignore
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, file: Brainplug-Mac-Apple.dmg}
+          - {os: macos-15-intel, file: Brainplug-Mac-Intel.dmg}
+    runs-on: ${{ matrix.os }}
+    env:
+      FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install ".[desktop]" "pyinstaller==6.22.3" pillow
+      - run: pyinstaller --noconfirm packaging/brainplug.spec
+      - name: Build the disk image
+        run: |
+          mkdir dmg
+          cp -R dist/Brainplug.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Brainplug -srcfolder dmg -format UDZO "dist/$FILE"
+          ls -l dist; shasum -a 256 "dist/$FILE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+      - name: Install it, as anyone would
+        run: |
+          hdiutil attach "dist/$FILE" -mountpoint /tmp/brainplug-dmg
+          cp -R /tmp/brainplug-dmg/Brainplug.app /Applications/
+          hdiutil detach /tmp/brainplug-dmg
+          codesign --verify --deep --strict /Applications/Brainplug.app
+      - name: Use the installed app
+        run: python packaging/check_window.py /Applications/Brainplug.app/Contents/MacOS/Brainplug shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: shots/
+          if-no-files-found: ignore
+
+  linux:
+    runs-on: ubuntu-22.04  # an older one: what is built here also runs on newer systems
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libopengl0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxkbcommon-x11-0
+      - run: pip install . "pywebview[pyside6]>=6" "pyinstaller==6.22.3"
+      - run: pyinstaller --noconfirm packaging/brainplug.spec
+      - name: Build the AppImage
+        run: |
+          curl --fail --location --silent --show-error --output appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum --check
+          chmod +x appimagetool
+          packaging/linux/appimage.sh "$PWD/appimagetool" dist/Brainplug-Linux.AppImage
+          ls -l dist; sha256sum dist/Brainplug-Linux.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brainplug-Linux.AppImage
+          path: dist/Brainplug-Linux.AppImage
+
+  linux-check:
+    needs: linux
+    runs-on: ubuntu-24.04  # not the computer that built it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Brainplug-Linux.AppImage
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox wmctrl imagemagick
+          pip install pillow
+      - name: Use it
+        run: |
+          chmod +x Brainplug-Linux.AppImage
+          xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 1; python packaging/check_window.py Brainplug-Linux.AppImage shots'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-linux
+          path: shots/
+          if-no-files-found: ignore
+
+  attach:
+    # Windows is needed; a Mac or Linux build that fails is left out instead of holding the others back
+    needs: [windows, mac, linux-check]
+    if: ${{ !cancelled() && github.event_name == 'release' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+      MAC: ${{ needs.mac.result }}
+      LINUX: ${{ needs.linux-check.result }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Brainplug-*
+          merge-multiple: true
+          path: files
+      - name: Add the installers to the release, then make it the latest
+        run: |
+          cd files
+          [ "$MAC" = success ] || rm -f Brainplug-Mac-*
+          [ "$LINUX" = success ] || rm -f Brainplug-Linux*
+          sha256sum Brainplug-* | tee SHA256SUMS.txt
+          gh release upload "$TAG" Brainplug-* SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --prerelease=false --latest
