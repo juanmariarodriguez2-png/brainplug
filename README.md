@@ -68,6 +68,11 @@ computer, so it works with assistants that can start one. It has been used end t
 Codex (context, recall, remember); the read-only tools are marked as such, so assistants
 can run them without asking each time.
 
+**Updating.** `uv tool upgrade brainplug`. On Windows, "Access is denied (os error 5)" means an
+assistant still has Brainplug running: quit your assistants (Claude Desktop from its icon by the
+clock, and any open Claude Code, Cursor or Codex) and run it again. If one is hard to find, this
+closes only Brainplug: `Get-Process | Where-Object { $_.Path -like "*\uv\tools\brainplug\*" } | Stop-Process`.
+
 ### What you can say to your assistant
 
 | You say | What happens |

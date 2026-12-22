@@ -387,7 +387,7 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
     latest = newer_version()
     if latest:
         say(f"  ! Brainplug {latest} is out (you have {__version__}). Update with: uv tool upgrade brainplug "
-            "(or: pip install -U brainplug)")
+            "(or: pip install -U brainplug)" + (", after quitting your assistants" if os.name == "nt" else ""))
     check(sys.version_info >= (3, 10), "Python 3.10 or later")
     try:
         import importlib.metadata as md
