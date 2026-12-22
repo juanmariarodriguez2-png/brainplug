@@ -1319,7 +1319,7 @@ export async function load(inputs, options = {}) {
     telegramChats: [], telegramIds: new Set(), discordRows: new Map(), discordNames: new Map(), discordIndex: new Map(),
     slackUsers: [], slackDays: new Map(), devices: new Map(),
   };
-  const found = [];
+  const found = [], unknown = [];
   const folders = new Map();
   for (const input of inputs) {
     const file = input.chunks ? input : blobFile(input.path, input.blob, input.mtime);
@@ -1328,8 +1328,15 @@ export async function load(inputs, options = {}) {
       const top = at < 0 ? '' : file.path.slice(0, at);
       if (!folders.has(top)) folders.set(top, []);
       folders.get(top).push(Object.assign(Object.create(file), { path: at < 0 ? file.path : file.path.slice(at + 1) }));
-    } else found.push(...await loadFile(file, baseName(file.path), ctx));
+    } else {
+      try { found.push(...await loadFile(file, baseName(file.path), ctx)); } catch (err) {
+        if (!/^Unknown JSON|is not valid JSON\.$/.test(err.message)) throw err;
+        unknown.push(err);  // one stray file (an app's settings, say) must not stop the others
+        ctx.note(`Not an export or a note Brainplug knows, so it was left out: ${baseName(file.path)}`);
+      }
+    }
   }
+  if (unknown.length && unknown.length === inputs.length) throw unknown[0];
   for (const [top, files] of folders) found.push(...await loadFolder(files, ctx, top));
   if (ctx.chats.length) {
     const who = whatsappMe(ctx.chats, ctx.names);

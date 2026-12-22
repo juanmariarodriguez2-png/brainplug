@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Brainplug
+Comment=A map of everything you write, on your own computer
+Comment[es]=Un mapa de todo lo que escribes, en tu propio ordenador
+Exec=Brainplug
+Icon=brainplug
+Categories=Office;
+Terminal=false

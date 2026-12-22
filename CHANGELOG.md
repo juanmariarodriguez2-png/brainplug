@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-22
 
+- **A file Brainplug does not know no longer stops the rest**, such as an app's settings picked by
+  mistake among your notes: it is left out and named. On the website too.
+- **Brainplug as a desktop app.** A window of its own that remembers your files and folders, opens on
+  the brainplug you already have, updates it with one button and connects your assistants without a
+  terminal. Installers for Windows, Mac and Linux, with everything inside (no Python needed), come with
+  each release; from the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
 - **The web app can be installed on a phone.** Open brainplug.app/app on the phone and add it to the
   home screen: it gets its own icon and window, opens without a connection, and starts on the last map
   you made there, which is kept on that device only and can be deleted from it. On Android, other apps

@@ -1,6 +1,7 @@
 """Command line interface.
 
     python -m brainplug app                      # drag-and-drop in your browser
+    python -m brainplug desktop                  # the same, in a window that keeps your brainplug
     python -m brainplug build export.zip ~/Vault Sent.mbox -o my_brain.html
     python -m brainplug sync --init export.zip ~/Vault && python -m brainplug sync --watch
     python -m brainplug brain ~/Vault            # a memory your AI can read and write
@@ -127,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--port", type=int, default=8765)
     a.add_argument("--no-browser", action="store_true", help="do not open the browser")
 
+    sub.add_parser("desktop", help="open Brainplug in its own window, which keeps your brainplug (needs brainplug[desktop])")
+
     s = sub.add_parser("sync", help="rebuild from the inputs saved in brainplug.json; --watch keeps it up to date")
     s.add_argument("inputs", nargs="*", help="with --init: " + INPUT_HELP)
     s.add_argument("--init", action="store_true", help="save these inputs and options to brainplug.json")
@@ -231,6 +234,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "app":
         from .app import serve
         return serve(args.port, open_browser=not args.no_browser)
+
+    if args.cmd == "desktop":
+        from .desktop import run as open_window
+        return open_window()
 
     if args.cmd == "demo":
         items = demo.generate(n=args.n)

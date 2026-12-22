@@ -19,6 +19,7 @@ The Python package is in `brainplug/`:
 | `memory.py` | Manage the person's Markdown memories and approvals. |
 | `agent.py` | Run the Model Context Protocol (MCP) server. |
 | `app.py` | Serve the local drag-and-drop app on this computer. |
+| `desktop.py` | Keep the brainplug between days and show it in the desktop app's window. |
 | `export.py` | Write Obsidian notes and redacted datasets. |
 | `notion_api.py` | Read Notion pages through its API. |
 
@@ -92,6 +93,21 @@ parity tests skip without Node.
 Node 22 on Linux (Python 3.10 and 3.13), macOS and Windows (Python 3.13), then
 builds a demo. Separate Linux jobs run browser tests with Playwright Chromium
 and reject skips, and run `python -m ruff check .`.
+
+## The desktop app
+
+`packaging/brainplug.spec` (PyInstaller) puts Python, the package and two programs in one folder:
+`Brainplug`, the window, and `brainplug-cli`, the command line, which is what assistants start.
+`packaging/windows/brainplug.iss` (Inno Setup) makes the Windows installer from it, the same recipe
+makes `Brainplug.app` on a Mac, and `packaging/linux/appimage.sh` wraps it as an AppImage.
+[.github/workflows/desktop.yml](.github/workflows/desktop.yml) builds the four files, installs each on
+a clean computer and uses it: on Windows `packaging/check_installed.py` drives the window, dialogs
+included; on Mac and Linux `packaging/check_window.py` opens it, asks for a map and looks at a picture
+of the screen, so dropping files and the file dialogs are not checked there. Nothing is signed yet.
+
+Publishing a GitHub release adds the files to it, always under the same names, because the README and
+the website link to `releases/latest/download/`. Publish it as a pre-release: once the files are
+there, the workflow makes it the latest, so the links never point to a release without them.
 
 ## Broken exports and new sources
 

@@ -205,7 +205,7 @@ for them (`--pdf`, which `brainplug connect` takes too, so your assistants can r
 
 The result is one HTML file that opens offline, in English or Spanish.
 
-## Three ways to use it
+## Four ways to use it
 
 ### 1. In the browser, with nothing to install
 
@@ -220,7 +220,29 @@ works without a connection and opens on your last map, kept on that phone only.
 For exports of more than about a gigabyte, use the Python version: a browser tab runs out of
 memory before Python does.
 
-### 2. On your computer
+### 2. The desktop app
+
+A program like any other, with a window of its own and everything inside: no Python, no terminal, no
+browser. It remembers your files and folders, opens on the brainplug you already have, updates it with
+one button and connects your assistants.
+
+| Your computer | Download |
+|---|---|
+| Windows 10 or 11 | [Brainplug-Setup.exe](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Setup.exe) |
+| Mac with an Apple chip (M1 or later) | [Brainplug-Mac-Apple.dmg](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Apple.dmg) |
+| Mac with an Intel chip | [Brainplug-Mac-Intel.dmg](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Intel.dmg) |
+| Linux (x86-64) | [Brainplug-Linux.AppImage](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Linux.AppImage) |
+
+The installers are not signed yet, so the first time your computer asks whether you trust them:
+
+- **Windows** says "Windows protected your PC": press More info › Run anyway.
+- **Mac**: drag Brainplug to Applications and open it. When macOS says it cannot verify it, go to
+  System Settings › Privacy & Security and press Open Anyway.
+- **Linux**: make the file executable (Properties › Permissions, or `chmod +x`) and open it.
+
+Each release lists the SHA-256 of every file in `SHA256SUMS.txt`.
+
+### 3. From the terminal
 
 Needs Python 3.10 or later. Works on Windows, macOS and Linux.
 
@@ -254,7 +276,7 @@ brainplug build chatgpt-export.zip claude-export.zip takeout.zip ~/Documents/MyV
 | `--dataset FILE` | Also save your words as a redacted JSON Lines file (see Privacy) |
 | `--title`, `--lang en\|es`, `--tz` | Page title, language and time zone |
 
-### 3. Kept up to date while you write
+### 4. Kept up to date while you write
 
 **The extension** (`extension/`) keeps a copy of what you type into ChatGPT, Claude, Gemini,
 Copilot and Perplexity, in that browser's own storage. It recognises a sent message by what

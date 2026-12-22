@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brainplug"
-version = "0.7.2"
+version = "0.8.0"
 description = "A second brain for you and your AI assistants: a 3D map of everything you write and a memory they plug into. 100% local."
 readme = "README.md"
 license = "MIT"
@@ -31,6 +31,7 @@ dependencies = ["numpy>=1.24", "scikit-learn>=1.3", "pypdf>=4", "mcp>=1.2", "tzd
 
 [project.optional-dependencies]
 agent = []  # the MCP SDK is a regular dependency now; kept so "brainplug[agent]" still installs
+desktop = ["pywebview>=6"]  # the window of `brainplug desktop`; the installed app brings it
 dev = ["pytest"]
 
 [project.urls]

@@ -770,6 +770,10 @@ def parse_capture(data: dict) -> list[Item]:
     return items
 
 
+class UnknownFile(ValueError):
+    """A file that is none of the exports Brainplug reads."""
+
+
 # --------------------------------------------------------------------------- #
 # several computers (brainplug/devices.py writes one file per computer)
 # --------------------------------------------------------------------------- #
@@ -883,8 +887,8 @@ def parse_json(data: Any) -> list[Item]:
             return parse_gemini(data)
         if _is_roam(data):
             return parse_roam(data)
-    raise ValueError("Unknown JSON: expected an export from ChatGPT, Claude, Gemini, Telegram, Discord, Slack, "
-                     "Google Keep, Day One or Roam, or a Brainplug capture file.")
+    raise UnknownFile("Unknown JSON: expected an export from ChatGPT, Claude, Gemini, Telegram, Discord, Slack, "
+                      "Google Keep, Day One or Roam, or a Brainplug capture file.")
 
 
 # --------------------------------------------------------------------------- #
@@ -1907,6 +1911,7 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
     paths = list(paths)
     loader = _Loader(me, pdf, notes)
     found: list[Item] = []
+    unknown: list[Exception] = []
     dirs = [Path(p).expanduser().resolve() for p in paths if Path(p).expanduser().is_dir()]
     for raw in paths:
         path = Path(raw).expanduser()
@@ -1918,9 +1923,14 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
         else:
             try:
                 found += loader.file(path, Path(path.name))
+            except (UnknownFile, json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile) as err:
+                unknown.append(err)  # one stray file (an app's settings, say) must not stop the others
+                loader.notes.append(f"Not an export or a note Brainplug knows, so it was left out: {path.name}")
             except OSError as err:
                 loader.unreadable(Path(path.name), err)
     found += loader.whatsapp() + loader.telegram() + loader.discord() + loader.slack()
+    if unknown and len(unknown) == len(paths):
+        raise unknown[0]
     items: dict[str, Item] = {}
     for item in found:
         old = items.get(item.id)
