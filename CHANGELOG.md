@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 — 2026-12-22
 
 - **A search that finds your text and files.** Type in the box (or press `/`) and a list shows every item
   with all your words: its title, the passage where they are, the app, the date and the file. Accents
