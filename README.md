@@ -148,7 +148,8 @@ brainplug share "G:/My Drive/Brain" ~/Documents/MyVault --sessions              
   in its newest version, and a copy in another folder is dropped. Different notes with the
   same path are both kept. What you delete on a computer goes the next time it is read.
 - **Memories** are saved in the shared folder, so every computer has them. If you already have
-  a `Brainplug` folder in your vault, move it (not copy it) into the shared folder first.
+  a `Brainplug` folder in your vault, copy it into the shared folder first and rename the old
+  one to `.Brainplug-old`: folders that start with a dot are not read.
 - **On a phone or a tablet** no local program can run, so the same text is also written as
   plain files (`Brainplug/Readable`). In Claude, connect the service that syncs the folder
   (for Google Drive: claude.ai › Customize › Connectors › Google Drive) and add this to your
