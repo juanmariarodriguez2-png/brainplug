@@ -2,10 +2,14 @@
 
 ## Unreleased
 
-- **A brain and a galaxy with real detail.** The brain is now a dense, luminous cloud: two
-  hemispheres with a frayed cortex, a cerebellum, and fans of light that open from the middle of each
-  topic. The spinal cord is gone: every message you wrote now glows beside the item it belongs to. The galaxy has a warm bulge, spiral arms, dust lanes and gas. Up to 300,000 fine
-  points draw them (80,000 on phones), and slower computers draw fewer.
+- **A brain and a galaxy with real detail.** The brain keeps its shape and is now a dense,
+  luminous cloud: a frayed cortex, a full inside, the cerebellum, the spinal cord, and fans of light that
+  open from the middle of each topic. The galaxy is drawn like the Milky Way:
+  a golden central bar, two great arms and two lesser ones with dark gaps, dust lanes, gas and a ragged edge. Up to
+  300,000 fine points draw them (80,000 on phones), and slower computers draw fewer.
+- **Colour in motion.** A slow wave of colour, like RGB lights, flows through the dust and the spinal cord.
+  Your items keep the colour of their topic, and choosing a topic stops the wave. The **RGB** button
+  turns it off; it starts off when the system asks for reduced motion.
 - That dust is scenery and is never counted or opened: only the bright shapes are yours. It takes the
   colour of the topic next to it, follows the filters and the time-lapse, and **Scenery** hides it.
 - The galaxy spreads items by the order of their dates, so a record written mostly this month fills

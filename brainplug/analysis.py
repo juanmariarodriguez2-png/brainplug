@@ -419,14 +419,13 @@ def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = 
             "tm": own_terms[i], "u": 0 if dated[i] else 1,
         })
 
-    # ---- every message you wrote, oldest first: sparks beside their item
-    #      in the brain, the core of the galaxy ("spine" in the file) ------ #
-    rows = sorted((s.timestamp(), int(labels[i]), i)
+    # ---- spine / core: every message you wrote, oldest first ------------ #
+    rows = sorted((s.timestamp(), int(labels[i]))
                   for i, it in enumerate(items) if dated[i] for s in _stamps(it))
     if len(rows) > 3000:
         rows = [rows[int(j * len(rows) / 3000)] for j in range(3000)]
-    owner = np.array([r[2] for r in rows], dtype=int)
-    spine_xyz = pos[owner] + rng.normal(scale=0.03, size=(len(rows), 3))
+    along = np.linspace(0.02, 0.98, len(rows))
+    spine_xyz = brain.spine_points(len(rows), rng, jitter=0.85, t=along)
     spine_t = np.clip((np.array([r[0] for r in rows]) - t0) / span, 0, 1)
     core_xyz = brain.galaxy_core(spine_t, rng)
     spine = [

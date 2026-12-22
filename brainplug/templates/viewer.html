@@ -202,7 +202,7 @@
   <div id="bar" class="panel">
     <div class="pill" id="layout"><button data-m="0" class="on"></button><button data-m="1"></button></div>
     <span class="sep"></span>
-    <div class="pill" id="synWrap"><button id="syn"></button><button id="dust" class="on"></button></div>
+    <div class="pill" id="synWrap"><button id="syn"></button><button id="dust" class="on"></button><button id="rgb">RGB</button></div>
     <span class="sep" id="synSep"></span>
     <button id="play" aria-label="time-lapse">▶</button>
     <input id="cut" type="range" min="0" max="1000" value="1000">
@@ -464,8 +464,8 @@ const vert = `
     vec3 p = mix(position, pos2, uMorph);
     float a = alpha;
     if (uMode > 0.5 && uMode < 1.5) a *= 0.65 + 0.35 * sin(uTime * 1.3 + position.y * 5.0 + position.z * 3.0);
-    if (uMode > 1.5) a *= 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * 2.2 + position.x * 41.0 - position.z * 29.0), 3.0);
-    if (uMode > 1.5) a *= mix(0.5, 0.45, uMorph);
+    if (uMode > 1.5) a *= 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * 2.2 - position.y * 7.0), 3.0);
+    if (uMode > 1.5) a *= mix(1.0, 0.45, uMorph);
     a *= step(tn, uCut);
     float fresh = (1.0 - smoothstep(0.0, 0.035, uCut - tn)) * step(uCut, 0.999) * step(0.0, tn);
     vColor = color + fresh * 0.6; vAlpha = a; vShape = shape;
@@ -490,7 +490,7 @@ const frag = `
       float ring = smoothstep(0.5, 0.4, d) * smoothstep(0.22, 0.32, d);
       a = max(ring * 0.9, pow(smoothstep(0.5, 0.0, d), 2.0) * 0.45); core = ring * 0.6;
     }
-    gl_FragColor = vec4(vColor * (0.55 + 0.9 * core), a * vAlpha);
+    gl_FragColor = vec4(vColor * (0.95 + 0.3 * core) + 0.55 * core, min(1.0, a * 1.35) * vAlpha);
   }`;
 function cloud(attrs, mode) {
   const g = new THREE.BufferGeometry();
@@ -507,12 +507,13 @@ const flat = (rows, a, b) => { const out = new Float32Array(rows.length * (b - a
 function rnd32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /* -------------------------------------------------------------- scenery
-   Fine dust that gives both shapes their body: a frayed cortex, cerebellum and fans of light for the brain; bulge, spiral arms and nebulae for the galaxy. It is decoration, computed here, never your
+   Fine dust that gives both shapes their body: a frayed cortex, cerebellum and fans of light for the brain; bar, spiral arms and nebulae for the galaxy. It is decoration, computed here, never your
    data: it cannot be hovered or opened, and it only borrows colour from the item nearest to it. */
 const TAU = Math.PI * 2, rnd = rnd32(42);
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(TAU * rnd());
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const DUST = touch || narrow() ? 80000 : 300000, RAYS = Math.floor(DUST / 12);
+const SP = DATA.spine;  // your messages, oldest first from the bottom of the cord to the top
 // At most 300 items lend their colour, spread evenly, so huge records stay fast.
 const tinters = P.filter((_, i) => i % Math.ceil(P.length / 300) === 0);
 
@@ -536,20 +537,17 @@ function dustList(max) {
 const tag = (topic, strength) => topic + Math.min(0.99, Math.max(0, strength));
 
 // One hemisphere (x > 0; the other is mirrored) as blended ellipsoids: centre, radii, blend width.
-// The first and the last are those of brainplug/brain.py, where the items are placed.
+// They are those of brainplug/brain.py, where the items are placed.
 const LOBES = [
   [0.30, 0.15, 0.00, 0.52, 0.62, 0.95, 0],
-  [0.27, 0.19, 0.46, 0.45, 0.55, 0.54, 0.08],   // frontal
-  [0.28, 0.27, -0.24, 0.47, 0.56, 0.62, 0.08],  // parietal
-  [0.25, 0.08, -0.60, 0.39, 0.46, 0.43, 0.08],  // occipital
-  [0.46, -0.20, 0.16, 0.29, 0.25, 0.50, 0.07],  // temporal: a tight blend leaves the lateral fissure
+  [0.50, -0.22, 0.18, 0.30, 0.30, 0.55, 0.03],  // temporal
 ];
 const lobe = new Float64Array(4);
 /** Approximate distance to the surface of the hemisphere and its gradient, left in `lobe`. */
 function cerebrum(x, y, z) {
   let d = 0, gx = 0, gy = 0, gz = 0;
   for (let i = 0; i < LOBES.length; i++) {
-    const q = LOBES[i], cx = q[0], cy = q[1], cz = q[2], rx = q[3], ry = q[4] * (i < 4 && y < cy ? 0.68 : 1), rz = q[5], k = q[6];
+    const q = LOBES[i], cx = q[0], cy = q[1], cz = q[2], rx = q[3], ry = q[4], rz = q[5], k = q[6];
     const qx = (x - cx) / rx, qy = (y - cy) / ry, qz = (z - cz) / rz;
     const k0 = Math.sqrt(qx * qx + qy * qy + qz * qz) + 1e-9, ax = qx / rx, ay = qy / ry, az = qz / rz;
     const k1 = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-9, e = k0 * (k0 - 1) / k1;
@@ -575,31 +573,42 @@ function folds(x, y, z, side) {
 
 /** A point on the folded surface of one hemisphere: [x, y, z, normal, ridge height], or null for a miss. */
 function cortexPoint(side) {
-  const L = LOBES[rnd() < 0.16 ? 4 : 0];
+  const L = LOBES[rnd() < 0.16 ? 1 : 0];
   let x = gauss(), y = gauss(), z = gauss();
   const l = Math.hypot(x, y, z) + 1e-9;
   x = L[0] + x / l * L[3]; y = L[1] + y / l * L[4]; z = L[2] + z / l * L[5];
   for (let i = 0; i < 3; i++) { cerebrum(x, y, z); x -= lobe[0] * lobe[1]; y -= lobe[0] * lobe[2]; z -= lobe[0] * lobe[3]; }
   if (x < 0.02 || Math.abs(lobe[0]) > 0.02) return null;  // the cut between the hemispheres stays open
-  const nl = Math.hypot(lobe[1], lobe[2], lobe[3]) || 1, h = folds(x, y, z, side);
-  return [side * x, y, z, side * lobe[1] / nl, lobe[2] / nl, lobe[3] / nl, h];
+  const nl = Math.hypot(lobe[1], lobe[2], lobe[3]) || 1, nx = lobe[1] / nl, ny = lobe[2] / nl, nz = lobe[3] / nl, h = folds(x, y, z, side);
+  // wide bulges give the outline its scalloped edge
+  const dx = side * (x - 0.3) / 0.52, dy = (y - 0.15) / 0.62, dz = z / 0.95;
+  const bulge = 0.032 * (Math.sin(9 * dx + 2.1 * Math.sin(15.3 * dz)) * Math.sin(8.1 * dy + 1.3 * Math.cos(11.7 * dx)) + 0.7 * Math.sin(17.1 * dz + 0.7 * dy));
+  return [side * (x + nx * bulge), y + ny * bulge, z + nz * bulge, side * nx, ny, nz, h];
 }
 
-/** The brain as a dense, translucent cloud: a furry cortex, a full inside and the cerebellum. Every grain
+// Brainstem and spinal cord, from inside the brain down: height, depth, radius.
+const STEM = [[-0.12, -0.17, 0.12], [-0.30, -0.22, 0.14], [-0.70, -0.32, 0.13], [-1.05, -0.40, 0.10], [-1.40, -0.45, 0.08], [-1.85, -0.44, 0.065]];
+/** The stem at t, from 0 (top) to 1 (bottom): [height, depth, radius]. */
+function stem(t) {
+  const s = clamp01(t) * (STEM.length - 1), i = Math.min(STEM.length - 2, Math.floor(s)), f = s - i, w = f * f * (3 - 2 * f);
+  return [STEM[i][0] + (STEM[i + 1][0] - STEM[i][0]) * f, STEM[i][1] + (STEM[i + 1][1] - STEM[i][1]) * w, STEM[i][2] + (STEM[i + 1][2] - STEM[i][2]) * w];
+}
+
+/** The brain as a dense, translucent cloud: a furry cortex, a full inside, the cerebellum and the cord. Every grain
  *  takes the colour of a topic close to it; the jitter lets neighbouring topics blend into each other. */
 function brainDust(max) {
   const out = dustList(max), share = f => Math.floor(max * f);
   const near = (x, y, z, blur) => nearest(x + gauss() * blur, y + gauss() * blur, z + gauss() * blur, 0);
   // cortex: thick and frayed, denser on the ridges
-  for (let tries = 0, end = share(0.50); out.n < end && tries < end * 4; tries++) {
+  for (let tries = 0, end = share(0.46); out.n < end && tries < end * 4; tries++) {
     const q = cortexPoint(rnd() < 0.5 ? 1 : -1);
     if (!q || rnd() > 0.30 + 0.70 * q[6]) continue;
-    const deep = rnd() < 0.2 ? -0.05 * rnd() * rnd() : 0.03 * (1 - q[6]) - 0.10 * Math.log(rnd() + 1e-4) * rnd();
+    const deep = rnd() < 0.2 ? -0.03 * rnd() * rnd() : 0.03 * (1 - q[6]) - 0.07 * Math.log(rnd() + 1e-4) * rnd();
     const x = q[0] - q[3] * deep, y = q[1] - q[4] * deep, z = q[2] - q[5] * deep, [k, tn] = near(x, y, z, 0.07);
     out.add(x, y, z, q[3], q[4], q[5], 1.4 + 1.6 * rnd() ** 4, 0.2 + 0.7 * rnd() ** 3, tag(k, 0.6 + 0.35 * rnd()), tn);
   }
   // inside
-  for (const end = out.n + share(0.24); out.n < end;) {
+  for (const end = out.n + share(0.21); out.n < end;) {
     const x = 0.03 + 0.8 * rnd(), y = -0.55 + 1.35 * rnd(), z = -1.05 + 2.1 * rnd(), side = rnd() < 0.5 ? 1 : -1;
     cerebrum(x, y, z);
     if (lobe[0] > -0.02) continue;
@@ -613,19 +622,24 @@ function brainDust(max) {
     cerebrum(Math.abs(x), y, z);
     if (lobe[0] < -0.03) out.add(x, y, z, 0, 0, 0, 45 + 45 * rnd(), 0.013, tag(p[6], 0.9), p[8]);
   }
-  // cerebellum: two paler lobes with thin, curved, horizontal leaves
+  // cerebellum: paler, with thin, curved, horizontal leaves
   for (const end = out.n + share(0.10); out.n < end;) {
-    const side = rnd() < 0.5 ? 1 : -1;
     let x = gauss(), y = gauss(), z = gauss();
     const l = Math.hypot(x, y, z) + 1e-9; x /= l; y /= l; z /= l;
     const leaf = Math.abs(Math.sin(19 * (y + 0.22 * x * x + 0.10 * z) + 0.5 * Math.sin(5 * x + 3 * z)));
     if (rnd() > 0.35 + 0.65 * leaf) continue;
-    const r = 1.02 - 0.7 * rnd() ** 3 + 0.02 * gauss(), px = side * 0.21 + x * 0.33 * r, py = -0.38 + y * 0.24 * r, pz = -0.62 + z * 0.33 * r;
-    if (px * side < 0.012) continue;
+    const r = 1.02 - 0.7 * rnd() ** 3 + 0.02 * gauss(), px = x * 0.52 * r, py = -0.40 + y * 0.25 * r, pz = -0.62 + z * 0.33 * r;
     cerebrum(Math.abs(px), py, pz);
     if (lobe[0] < 0.01) continue;
     const [k, tn] = near(px, py, pz, 0.05);
     out.add(px, py, pz, x, y, z, 1.3 + 0.9 * rnd() ** 2, 0.16 + 0.5 * leaf * rnd(), tag(k, 0.4), tn);
+  }
+  // brainstem and spinal cord: a pale column around your messages, taking a little of their colour
+  for (const end = out.n + share(0.10); out.n < end;) {
+    const t = rnd() ** 0.9, [y, z, r] = stem(t), a = TAU * rnd(), d = r * Math.sqrt(0.35 + 0.65 * rnd()) - 0.012 * Math.log(rnd() + 1e-4) * rnd();
+    const at = clamp01((y + 1.85) / 1.55) + 0.03 * gauss(), m = SP[Math.max(0, Math.min(SP.length - 1, Math.floor(at * SP.length)))];
+    out.add(d * Math.cos(a), y + 0.006 * gauss(), z + d * Math.sin(a), Math.cos(a), 0, Math.sin(a), 1.4 + 1.4 * rnd() ** 3, 0.2 + 0.6 * rnd() ** 2,
+      m && y < -0.3 ? tag(m[6], 0.55 * rnd()) : -1, m ? m[7] : 0);
   }
   // a faint cloud around every item
   while (out.n < max) {
@@ -658,7 +672,7 @@ function brainRays(dust, max) {
     const t = i % TP.length, h = rnd() < 0.75 ? hubs[t] : P[Math.floor(rnd() * P.length)], grains = h ? byTopic[h[6]] : [];
     if (!grains.length) continue;
     const o = grains[Math.floor(rnd() * grains.length)], u = 0.35 + 0.65 * rnd(), end = [0, 1, 2].map(a => h[a] + (dust[o + a] - h[a]) * u);
-    if (Math.hypot(end[0] - h[0], end[1] - h[1], end[2] - h[2]) < 0.75) add(h.slice(0, 3), end, 0.13, 0, tag(h[6], 0.9), h[8]);
+    if (Math.hypot(end[0] - h[0], end[1] - h[1], end[2] - h[2]) < 0.75) add(h.slice(0, 3), end, 0.09, 0, tag(h[6], 0.9), h[8]);
   }
   while (n < max) {
     const q = cortexPoint(rnd() < 0.5 ? 1 : -1);
@@ -678,32 +692,36 @@ function noise(x, z) {
 }
 const clumps = (x, z) => 0.55 * noise(x * 3 + 9, z * 3 + 9) + 0.3 * noise(x * 7 + 31, z * 7) + 0.15 * noise(x * 16, z * 16 + 17);
 
-const ARMS = 4, WIND = 2.2;  // as in brainplug/brain.py, so your items sit on the arms
+const ARMS = 4, WIND = 2.7, BAR = 0.5;  // as in brainplug/brain.py, so your items sit on the arms
 function galaxyDust(max) {
   const out = dustList(max), colour = new Uint8Array(max * 3);
   const add = (x, y, z, size, alpha, c, tg, tn) => { colour.set(c.map(v => 255 * clamp01(v)), out.n * 3); out.add(x, y, z, 0, 0, 0, size, alpha, tg, tn); };
   while (out.n < max) {
     const kind = out.n / max;  // the caller shuffles the points, so any share of them keeps the mix
-    if (kind < 0.15) {         // bulge
-      const r = 0.5 * rnd() ** 1.7, a = TAU * rnd(), c = 2 * rnd() - 1, s = Math.sqrt(1 - c * c), w = rnd();
-      add(r * s * Math.cos(a), r * c * 0.62, r * s * Math.sin(a), 1.2 + 0.8 * rnd(), 0.07 + 0.08 * rnd() + 0.22 * clamp01(r * 2.5 - 0.2), [1, 0.74 + 0.18 * w, 0.46 + 0.36 * w]);
+    if (kind < 0.17) {         // the bar, with a rounder bulge in the middle
+      const glow = rnd() < 0.006, bulge = glow || rnd() < 0.45, s = bulge ? 0.13 : 1, w = rnd();
+      const x = bulge ? gauss() * s : 0.54 * (2 * rnd() - 1), thin = bulge ? 0.10 : 0.075 * (1 - 0.5 * Math.abs(x) / 0.52);
+      const z = gauss() * thin, r = Math.hypot(x, z);
+      add(x, gauss() * (bulge ? 0.075 : 0.035), z, glow ? 40 + 30 * rnd() : 1.2 + 0.8 * rnd(), glow ? 0.05 : 0.2 + 0.25 * rnd() + 0.15 * clamp01(r * 2.5 - 0.2), [1, 0.70 + 0.18 * w, 0.40 + 0.34 * w]);
     } else if (kind < 0.93) {  // disc: stars, and soft gas for the last few
-      const gas = kind > 0.915, r = -0.56 * Math.log((rnd() + 1e-9) * (rnd() + 1e-9));
-      if (r > 2.55 || r < 0.06) continue;
-      const a = TAU * rnd(), x = r * Math.cos(a), z = r * Math.sin(a), phase = ARMS * (a - WIND * Math.log(r / 0.3));
-      const arm = Math.exp((Math.cos(phase + 1.2 * (noise(x * 2, z * 2) - 0.5)) - 1) * 1.7), lane = Math.exp((Math.cos(phase + 1.35) - 1) * 9);
-      const inner = clamp01((0.55 - r) / 0.35), c = clumps(x, z);
-      const dens = Math.max(inner * 0.7, (0.20 + 0.80 * arm) * clamp01((c - 0.26) * 2.6)) * (1 - 0.8 * lane * (1 - inner));
-      if (rnd() > dens) continue;
-      const y = gauss() * (0.022 + 0.05 * Math.exp(-r / 0.4)), [k, tn, d2] = nearest(x, 0, z, 3), warm = Math.exp(-r / 0.55);
+      const gas = kind > 0.912, r = 0.36 - 0.42 * Math.log((rnd() + 1e-9) * (rnd() + 1e-9));
+      if (r > 2.75) continue;
+      const a = TAU * rnd(), x = r * Math.cos(a), z = r * Math.sin(a), c = clumps(x, z);
+      const turn = (a - WIND * Math.log(r / BAR)) / TAU * ARMS + 0.32 * (noise(x * 2.2, z * 2.2) - 0.5), near = Math.round(turn), off = turn - near;  // -0.5 to 0.5 across an arm
+      // Two great arms from the ends of the bar and two lesser ones; each breaks up at its own distance.
+      const great = (near & 1) === 0, reach = (great ? 2.15 : 1.75) + 0.7 * (noise(near * 5 + 3 + a, 7) - 0.5);
+      const arm = Math.exp(-((off / (great ? 0.15 : 0.12)) ** 2)) * (great ? 1 : 0.7) * clamp01((reach - r) / 0.5 + 0.12) * clamp01((r - (great ? 0.40 : 0.62)) / 0.15);
+      const lane = Math.exp(-(((off + 0.17) / 0.05) ** 2)), spur = clamp01((c - 0.58) * 5) * 0.22 * clamp01((2.3 - r) / 0.6);
+      if (rnd() > (0.035 * clamp01((2.4 - r) / 0.8) + spur + arm * clamp01((c - 0.22) * 2.6)) * (1 - 0.85 * lane)) continue;
+      const y = gauss() * 0.024, [k, tn, d2] = nearest(x, 0, z, 3), warm = Math.exp(-(r - 0.3) / 0.45);
       if (gas) {
-        const pink = c > 0.62 && arm > 0.5;
-        add(x, y, z, 34 + 40 * rnd(), 0.028 * (1 - 0.8 * inner), pink ? [1, 0.35, 0.55] : [0.35 + 0.6 * warm, 0.45 + 0.25 * warm, 0.95 - 0.4 * warm], tag(k, 0.8 * Math.exp(-d2 / 0.05)), tn);
+        const pink = c > 0.58 && arm > 0.4;
+        add(x, y, z, 26 + 32 * rnd(), 0.042, pink ? [1, 0.35, 0.55] : [0.35 + 0.6 * warm, 0.45 + 0.25 * warm, 0.95 - 0.4 * warm], tag(k, 0.8 * Math.exp(-d2 / 0.05)), tn);
         continue;
       }
-      const hot = rnd() < 0.03, w = rnd() * 0.25, rosy = c > 0.64 && rnd() < 0.25;
-      add(x, y, z, hot ? 2.6 + 1.4 * rnd() : 1.1 + 0.9 * rnd(), (hot ? 0.9 : 0.22 + 0.45 * rnd()) * (0.55 + 0.45 * arm) * (1 - 0.78 * inner),
-        rosy ? [1, 0.5, 0.65] : [0.62 + 0.38 * warm + w, 0.74 + 0.08 * warm + w * 0.6, 1 - 0.35 * warm], tag(k, 0.75 * Math.exp(-d2 / 0.035)), tn);
+      const hot = rnd() < 0.03, w = rnd() * 0.25, rosy = c > 0.62 && rnd() < 0.25;
+      add(x, y, z, hot ? 2.6 + 1.4 * rnd() : 1.1 + 0.9 * rnd(), (hot ? 0.9 : 0.32 + 0.6 * rnd()) * (0.55 + 0.45 * arm),
+        rosy ? [1, 0.5, 0.65] : [0.62 + 0.38 * warm + w, 0.74 + 0.08 * warm + w * 0.6, 1 - 0.35 * warm], tag(k, 0.75 * Math.exp(-d2 / 0.025)), tn);
     } else if (kind < 0.96) {  // thin halo
       const r = 0.4 + 2.4 * rnd() ** 1.5, a = TAU * rnd(), c = 2 * rnd() - 1, s = Math.sqrt(1 - c * c);
       add(r * s * Math.cos(a), r * c * 0.5, r * s * Math.sin(a), 1.2, 0.12 + 0.2 * rnd(), [0.9, 0.85, 0.8]);
@@ -720,11 +738,23 @@ const tintFn = `vec4 tint(float tag, float tn) {     // rgb and strength; none b
     float k = floor(tag), on = step(tn, uCut) * (uFocus < -0.5 || abs(uFocus - k) < 0.5 ? 1.0 : 0.12);
     return vec4(uPal[int(mod(k, 16.0))], fract(tag) * on);
   }`;
+// Colour that flows like RGB lights: a slow wave through the dust and the cord. Your items, and the dust
+// right beside them, keep the colour of their topic; choosing one topic stops the wave.
+const flowFn = `uniform float uRgb; uniform vec3 uFlow[8]; uniform float uTime;
+  vec3 flowAt(vec3 p, float galaxy) {
+    float wave = mix(0.30 * p.z + 0.22 * p.y + 0.10 * p.x, 0.22 * length(p.xz) + atan(p.z, p.x) / 6.2832, galaxy);
+    float s = fract(wave - uTime / 12.0) * 8.0, i = floor(s);
+    return mix(uFlow[int(i)], uFlow[int(mod(i + 1.0, 8.0))], s - i);
+  }
+  float flowing(float tag, float seen) {  // how much of the wave a grain takes
+    return uRgb * (uFocus < -0.5 ? 1.0 : 0.0) * (tag < 0.0 || seen > 0.0 ? 1.0 : 0.3) * (1.0 - 0.85 * smoothstep(0.93, 0.945, fract(max(tag, 0.0))));
+  }`;
 const dustVert = `
   attribute vec3 pos2; attribute vec3 nrm; attribute vec3 color; attribute vec4 look; attribute vec4 tie;
-  uniform float uScale; uniform float uTime; uniform float uMorph; uniform float uCut; uniform float uFocus; uniform float uGain; uniform vec3 uPal[16];
+  uniform float uScale; uniform float uMorph; uniform float uCut; uniform float uFocus; uniform float uGain; uniform vec3 uPal[16];
   varying vec4 vTint;
   ${tintFn}
+  ${flowFn}
   void main() {
     vec4 mv = modelViewMatrix * vec4(mix(position, pos2, uMorph), 1.0);
     // brain: the far side shines through, fainter, and the light comes a little from above
@@ -735,6 +765,7 @@ const dustVert = `
     }
     vec4 b = tint(tie.x, tie.y), g = tint(tie.z, tie.w);
     vec3 cb = mix(vec3(0.62, 0.70, 0.95), b.rgb, b.a), cg = mix(color, g.rgb, g.a);
+    cb = mix(cb, flowAt(position, 0.0), 0.85 * flowing(tie.x, b.a)); cg = mix(cg, flowAt(pos2, 1.0), 0.6 * flowing(tie.z, g.a) * smoothstep(0.35, 0.8, length(pos2.xz)) * step(length(pos2), 6.0));
     float twinkle = 0.86 + 0.14 * sin(uTime * 1.4 + position.y * 40.0 + position.z * 23.0);
     float size = mix(look.x, look.z, uMorph) * uScale / -mv.z, seen = max(size, 1.35);
     float a = mix(1.7 * look.y * light, 1.15 * look.w, uMorph) * twinkle * uGain * (size * size) / (seen * seen);
@@ -747,6 +778,9 @@ const dustVert = `
 const SCREEN = { blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
 const dustFrag = `varying vec4 vTint;
   void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; float f = 1.0 - 2.0 * d; float a = vTint.a * f * (2.0 - f); gl_FragColor = vec4(vTint.rgb * a, a); }`;
+// The colours of the moving titles; the other palettes flow through their own.
+const flowColours = () => (pal === 'spectrum' ? ['#6f8cff', '#a77bff', '#ff6ad5', '#ff5d7a', '#ff8a3c', '#ffb62e', '#5fe08a', '#35d0f5'] : PALETTES[pal].slice(0, 8)).map(c => new THREE.Color(c));
+U.uRgb = { value: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1 }; U.uFlow = { value: flowColours() };
 U.uFocus = { value: -1 }; U.uGain = { value: DUST < 1e5 ? 1.7 : 1 }; U.uPal = { value: PALETTES[pal].map(c => new THREE.Color(c)) };
 
 const dustCloud = (() => {
@@ -775,7 +809,8 @@ const dustCloud = (() => {
   const rays = new THREE.LineSegments(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...SCREEN, uniforms: U,
     vertexShader: `attribute vec3 ray; uniform float uMorph; uniform float uCut; uniform float uFocus; uniform vec3 uPal[16]; varying vec4 vTint;
       ${tintFn}
-      void main() { vec4 t = tint(ray.y, ray.z); vTint = vec4(t.rgb, ray.x * t.a * (1.0 - smoothstep(0.0, 0.35, uMorph))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      ${flowFn}
+      void main() { vec4 t = tint(ray.y, ray.z); t.rgb = mix(t.rgb, flowAt(position, 0.0), 0.5 * flowing(ray.y, t.a)); vTint = vec4(t.rgb, ray.x * t.a * (1.0 - smoothstep(0.0, 0.35, uMorph))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: 'varying vec4 vTint; void main() { gl_FragColor = vec4(vTint.rgb * vTint.a, vTint.a); }' }));
   rays.frustumCulled = false;
   p.add(rays);  // hidden together with the dust
@@ -788,8 +823,8 @@ function setDust(share) { dustShare = share; dustCloud.geometry.setDrawRange(0, 
 const baseSize = P.map(p => 13 * p[7]);
 const ptCloud = cloud([['position', flat(P, 0, 3), 3], ['pos2', flat(P, 3, 6), 3], ['color', P.flatMap(p => rgb(p[6])), 3],
   ['size', baseSize.slice(), 1], ['alpha', new Float32Array(P.length).fill(0.95), 1], ['tn', P.map(p => p[8]), 1], ['shape', P.map(p => p[9]), 1]], 0);
+ptCloud.material.blending = THREE.NormalBlending;  // drawn over the dust, so an item keeps the colour of its topic
 
-const SP = DATA.spine;
 const spCloud = cloud([['position', flat(SP, 0, 3), 3], ['pos2', flat(SP, 3, 6), 3], ['color', SP.flatMap(s => rgb(s[6])), 3],
   ['size', new Float32Array(SP.length).fill(5), 1], ['alpha', new Float32Array(SP.length).fill(0.75), 1],
   ['tn', SP.map(s => s[7]), 1], ['shape', new Float32Array(SP.length), 1]], 2);
@@ -823,6 +858,8 @@ function drawSynapses() {
   if (S.syn) synLines = lines(E.filter(([a, b]) => vis[a] && vis[b]), '#9fb4ff', 0.13);
 }
 $('syn').onclick = () => { S.syn = !S.syn; $('syn').classList.toggle('on', S.syn); drawSynapses(); };
+$('rgb').classList.toggle('on', U.uRgb.value > 0);
+$('rgb').onclick = () => { U.uRgb.value = 1 - U.uRgb.value; $('rgb').classList.toggle('on', U.uRgb.value > 0); };
 $('dust').onclick = () => { dustCloud.visible = !dustCloud.visible; $('dust').classList.toggle('on', dustCloud.visible); };
 
 /* -------------------------------------------------------------- filters */
@@ -845,7 +882,7 @@ function refilter() {
   if (S.view === 'timeline') drawTimeline();
 }
 function recolor() {
-  U.uPal.value = PALETTES[pal].map(c => new THREE.Color(c));
+  U.uPal.value = PALETTES[pal].map(c => new THREE.Color(c)); U.uFlow.value = flowColours();
   const c = ptCloud.geometry.attributes.color; P.forEach((p, i) => c.array.set(rgb(p[6]), i * 3)); c.needsUpdate = true;
   const sc = spCloud.geometry.attributes.color; SP.forEach((s, i) => sc.array.set(rgb(s[6]), i * 3)); sc.needsUpdate = true;
   labels.forEach((l, k) => { l.el.style.color = col(k); });
@@ -854,11 +891,13 @@ function recolor() {
 
 /* --------------------------------------------------------------- labels */
 const centre = (k, o) => { const c = new THREE.Vector3(); let n = 0; P.forEach(p => { if (p[6] === k) { c.x += p[o]; c.y += p[o + 1]; c.z += p[o + 2]; n++; } }); return c.divideScalar(Math.max(1, n)); };
+// In the galaxy a topic winds along its arm, so its name sits on one of its items, some way out.
+const along = k => { const own = P.filter(p => p[6] === k).sort((a, b) => Math.hypot(a[3], a[5]) - Math.hypot(b[3], b[5])), p = own[Math.floor(own.length * 0.6)]; return p ? new THREE.Vector3(p[3], p[4], p[5]) : new THREE.Vector3(); };
 const labels = TP.map(t => {
   const el = document.createElement('div');
   el.className = 'label3d'; el.style.color = col(t.id); el.textContent = t.name;
   $('labels').appendChild(el);
-  return { el, a: centre(t.id, 0), b: centre(t.id, 3), w: el.offsetWidth, h: el.offsetHeight };
+  return { el, a: centre(t.id, 0), b: along(t.id), w: el.offsetWidth, h: el.offsetHeight };
 });
 /** Put every label on its topic; where two would overlap, the smaller topic waits hidden. */
 function placeLabels() {
@@ -873,7 +912,7 @@ function placeLabels() {
 }
 
 /* ------------------------------------------------------- camera, picking */
-let yaw = 1.4, pitch = 0.18, dist = 5.0, pitchTo = 0.18, distTo = 5.0, gliding = false;
+let yaw = -1.35, pitch = 0.18, dist = 5.0, pitchTo = 0.18, distTo = 5.0, gliding = false;
 let autoRotate = true, dragging = false, moved = 0, lastX = 0, lastY = 0, pinch = 0, idle = 0;
 const el = renderer.domElement, mouse = { x: -9, y: -9 }, v = new THREE.Vector3();
 const zoom = f => { dist = Math.max(2.2, Math.min(14, dist * f)); gliding = false; };
@@ -964,11 +1003,11 @@ function openItem(i) { show('brain'); if (!vis[i]) { S.focus = -1; S.q = ''; $('
 
 /* ---------------------------------------------------- layout, time-lapse */
 document.querySelectorAll('#layout button').forEach(b => b.onclick = () => setLayout(+b.dataset.m));
-const camDist = m => narrow() ? 6.6 + 5.4 * m : 3.9 + 2.4 * m;
+const camDist = m => narrow() ? 7.4 + 4.6 * m : 4.8 + 1.5 * m;
 function setLayout(m) {
   S.morphTo = m;
   document.querySelectorAll('#layout button').forEach(b => b.classList.toggle('on', +b.dataset.m === m));
-  pitchTo = m ? 0.62 : 0.18; distTo = camDist(m); gliding = true;
+  pitchTo = m ? 0.80 : 0.18; distTo = camDist(m); gliding = true;
 }
 const tns = P.map(p => p[8]).sort((a, b) => a - b);
 const t0 = Date.parse(N.first), t1 = Date.parse(N.last);
@@ -1017,7 +1056,7 @@ function frame() {
   if (Math.abs(S.morphTo - S.morph) < 0.0005) S.morph = S.morphTo;
   if (gliding) { pitch += (pitchTo - pitch) * 0.05; dist += (distTo - dist) * 0.05; if (Math.abs(distTo - dist) < 0.01) gliding = false; }
   U.uMorph.value = S.morph; U.uTime.value = t;
-  root.position.y = -0.08 * (1 - S.morph);
+  root.position.y = 0.36 * (1 - S.morph);
   camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
   camera.lookAt(0, 0, 0);
   placeLabels();
@@ -1336,9 +1375,9 @@ frame();
 // small API used by the screenshot and test scripts
 window.__bp = {
   ready: true, state: S, show, select, openItem, setLayout, setCut,
-  scenery: () => ({ drawn: Math.floor(DUST * dustShare), total: DUST, on: dustCloud.visible }),
+  scenery: () => ({ drawn: Math.floor(DUST * dustShare), total: DUST, on: dustCloud.visible, rgb: U.uRgb.value > 0 }),
   pause: () => { autoRotate = false; clearTimeout(idle); }, yaw: y => { yaw = y; },
-  morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 0.44 * m; dist = distTo = camDist(m); gliding = false; },
+  morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 0.62 * m; dist = distTo = camDist(m); gliding = false; },
   project: i => { const s = screen(place(i, new THREE.Vector3())); return { x: s.x, y: s.y }; },
 };
 </script>
