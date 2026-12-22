@@ -88,6 +88,11 @@ def main(program: Path, out: Path) -> None:
             if drawn:
                 break
             time.sleep(5)
+        if not drawn and MAC:  # is it the window, or does this computer draw no 3D at all?
+            subprocess.run(["open", "-a", "Safari", str(data / "brainplug.html")], check=True)
+            time.sleep(25)
+            print("the same map in Safari:")
+            shows_the_map(screen(out / "3-safari.png"))
         assert drawn, "the window does not show the map"
         print("opened again: straight to the map")
         close(app)

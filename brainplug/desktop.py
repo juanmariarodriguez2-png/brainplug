@@ -18,6 +18,7 @@ import json
 import os
 import secrets
 import shutil
+import socketserver
 import sys
 import threading
 import urllib.request
@@ -279,10 +280,19 @@ def make_desk_handler(desk: Desk):
     return Handler
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        """As usual, without asking the network for this computer's name: nobody needs it, and on a Mac that
+        question makes the system ask whether Brainplug may look for devices nearby."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def start(desk: Desk) -> tuple[ThreadingHTTPServer, str]:
     """Serve the window's page on a free port of this computer. Returns the server and the page's address."""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_desk_handler(desk))
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", 0), make_desk_handler(desk))
     threading.Thread(target=server.serve_forever, name="brainplug-desktop", daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_address[1]}"
 

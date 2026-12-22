@@ -153,7 +153,7 @@ jobs:
           name: Brainplug-Linux.AppImage
       - run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox wmctrl imagemagick
+          sudo apt-get install -y xvfb openbox wmctrl imagemagick libegl1 libopengl0
           pip install . pillow
       - name: Use it
         run: |
