@@ -109,6 +109,8 @@ def make_handler(state: State):
             elif path == "/result" and state.result:
                 extra = {"Content-Disposition": 'attachment; filename="brainplug.html"'} if "download" in query else None
                 self._send(200, state.result, "text/html", extra)
+            elif path == "/ping":
+                self._send(200, json.dumps({"ok": True}))
             elif path is not None:
                 self._send(404, json.dumps({"ok": False, "error": "Not found"}))
 
@@ -124,15 +126,24 @@ def make_handler(state: State):
                 self._send(400, json.dumps({"ok": False, "error": "Bad upload"}))
                 return
             target = state.uploads / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
             left = int(length)
-            with open(target, "wb") as fh:
-                while left > 0:
-                    chunk = self.rfile.read(min(CHUNK, left))
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    left -= len(chunk)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with open(target, "wb") as fh:
+                    while left > 0:
+                        chunk = self.rfile.read(min(CHUNK, left))
+                        if not chunk:
+                            raise ConnectionError("the browser could not read the whole file")
+                        fh.write(chunk)
+                        left -= len(chunk)
+            except OSError as err:  # half a file, or a name or path this disk refuses: leave it out, keep the rest
+                self.close_connection = True
+                try:
+                    target.unlink(missing_ok=True)
+                    self._send(500, json.dumps({"ok": False, "error": str(err)}))
+                except OSError:
+                    pass  # the browser has already hung up
+                return
             self._send(200, json.dumps({"ok": True}))
 
         def do_POST(self):

@@ -391,3 +391,19 @@ def test_zip_budgets_reset_between_top_level_inputs(tmp_path, monkeypatch):
     notes = []
     assert len(sources.load([path, path], notes=notes)) == 1  # duplicate items merge
     assert notes == []
+
+
+def test_a_file_that_cannot_be_read_does_not_stop_a_folder(tmp_path, monkeypatch):
+    for name in ("One", "Two"):
+        (tmp_path / f"{name}.md").write_text(f"A note about {name} and the garden.", encoding="utf-8")
+    real = sources.parse_note
+
+    def locked(path, *args):
+        if path.stem == "Two":
+            raise PermissionError(13, "Permission denied")
+        return real(path, *args)
+
+    monkeypatch.setattr(sources, "parse_note", locked)
+    notes = []
+    assert [i.title for i in sources.load([tmp_path], notes=notes)] == ["One"]
+    assert notes == ["Could not read Two.md, so it was left out (Permission denied)."]

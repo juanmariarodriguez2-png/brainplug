@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2 — 2026-12-22
+
+- **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not
+  read (open in another program, changed since you chose it, not downloaded from OneDrive yet) ended
+  in "Failed to fetch". It is now left out and named, and the rest goes on. The same in a folder
+  given by its path. If Brainplug itself was closed, the page says so.
+- The website explains that `~/Vault` is an example, to be replaced with the path of your notes.
+
 ## 0.6.1 — 2026-12-16
 
 Fixes found on a Windows PC.

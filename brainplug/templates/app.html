@@ -112,6 +112,8 @@ const T = ES ? {
   go: 'Crear mi brainplug', clear: 'Vaciar', done: 'Listo', open: 'Abrir mi brainplug', save: 'Descargar HTML',
   foot: 'Funciona solo en 127.0.0.1. Cierra la terminal (Ctrl+C) para parar y borrar las copias temporales.',
   copying: (a, b) => `Copiando ${a} de ${b}…`, analysing: 'Analizando… (los buzones grandes pueden tardar unos minutos)',
+  skipped: (n, names) => `No se ${n === 1 ? 'pudo leer 1 archivo, que se ha quedado' : `pudieron leer ${n} archivos, que se han quedado`} fuera: ${names}. Suele pasar si está abierto en otro programa, si cambió después de elegirlo o si aún no se ha descargado de la nube (OneDrive…).`,
+  gone: 'Brainplug ya no responde. Mira si su ventana de terminal sigue abierta; si no, ejecuta otra vez: brainplug app',
   none: 'Añade primero algún archivo o carpeta.', summary: (n, s) => `${n} elementos · ${s}`, filesN: n => `${n} archivos listos`,
 } : {
   say: 'Drop in what you have written and see the shape of it.',
@@ -126,6 +128,8 @@ const T = ES ? {
   go: 'Build my brainplug', clear: 'Clear', done: 'Done', open: 'Open my brainplug', save: 'Download HTML',
   foot: 'Runs on 127.0.0.1 only. Close the terminal (Ctrl+C) to stop and delete the temporary copies.',
   copying: (a, b) => `Copying ${a} of ${b}…`, analysing: 'Analysing… (large mailboxes can take a few minutes)',
+  skipped: (n, names) => `${n === 1 ? '1 file could not be read and was' : `${n} files could not be read and were`} left out: ${names}. That usually means it is open in another program, changed after you chose it, or is not downloaded from the cloud yet (OneDrive…).`,
+  gone: 'Brainplug is not answering any more. Check that its terminal window is still open; if not, run again: brainplug app',
   none: 'Add a file or folder first.', summary: (n, s) => `${n} items · ${s}`, filesN: n => `${n} files ready`,
 };
 document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T[el.dataset.t]; });
@@ -184,22 +188,27 @@ $('go').onclick = async () => {
   status.className = '';
   if (!queue.length && !paths.length) { status.className = 'err'; status.textContent = T.none; return; }
   $('go').disabled = true; $('done').style.display = 'none';
+  const skipped = [];  // files the browser or the disk refused: said by name, and the rest goes on
+  const left = () => T.skipped(skipped.length, skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? '…' : ''));
+  const reach = (path, opts) => api(path, opts).catch(() => { throw new Error(T.gone); });
   try {
-    await api('/reset', { method: 'POST' });
+    await reach('/reset', { method: 'POST' });
     for (let i = 0; i < queue.length; i++) {
       status.textContent = T.copying(i + 1, queue.length);
-      const r = await api('/upload?name=' + encodeURIComponent(queue[i].path), { method: 'PUT', body: queue[i].file });
-      if (!r.ok) throw new Error('upload failed: ' + queue[i].path);
+      const r = await api('/upload?name=' + encodeURIComponent(queue[i].path), { method: 'PUT', body: queue[i].file }).catch(() => null);
+      if (!r) await reach('/ping');  // the file's fault, or has Brainplug been closed?
+      if (!r || !r.ok) skipped.push(queue[i].path);
     }
+    if (skipped.length && !paths.length && skipped.length >= queue.filter(q => !q.hidden).length) throw new Error(left());
     status.textContent = T.analysing;
-    const res = await (await api('/build', { method: 'POST', body: JSON.stringify({
+    const res = await (await reach('/build', { method: 'POST', body: JSON.stringify({
       paths, title: $('title').value, lang: $('lang').value, me: $('me').value,
       topics: parseInt($('topics').value) || null, private: $('private').checked, pdf: $('pdf').checked,
     }) })).json();
     if (!res.ok) throw new Error(res.error);
     status.textContent = '';
     $('sum').textContent = T.summary(res.items.toLocaleString(), res.sources.map(s => `${s.name} ${s.count}`).join(' · '));
-    $('notes').textContent = (res.notes || []).join(' ');
+    $('notes').textContent = [...(res.notes || []), ...(skipped.length ? [left()] : [])].join(' ');
     $('topicList').innerHTML = res.topics.map(t => `<li>${t.name.replace(/[<>&]/g, '')} <span class="muted">· ${t.count}</span></li>`).join('');
     $('open').href = '/result?t=' + TOKEN; $('save').href = '/result?download=1&t=' + TOKEN;
     $('done').style.display = 'block';

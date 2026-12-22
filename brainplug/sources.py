@@ -1637,7 +1637,10 @@ class _Loader:
                 continue
             if any(rel.parts[:len(parts)] == parts for parts in inner):
                 continue
-            items += self.file(path, rel, "obsidian" if is_vault else "notes", inside=True, hint=hint)
+            try:
+                items += self.file(path, rel, "obsidian" if is_vault else "notes", inside=True, hint=hint)
+            except OSError as err:  # locked by another program, or not downloaded from the cloud yet
+                self.notes.append(f"Could not read {rel.as_posix()}, so it was left out ({err.strerror or err}).")
         return items
 
     def file(self, path: Path, rel: Path, note_source: str = "notes", inside: bool = False,
