@@ -29,8 +29,10 @@ if sys.platform.startswith("linux"):  # the window needs Qt's web engine, not Qt
                         r"QuickControls|QuickDialogs|QuickEffects|QuickLayouts|QuickParticles|QuickShapes|QuickTemplates|QuickTest|"
                         r"QuickTimeline|QuickVector|Remote|Scxml|Sensors|ShaderTools|SpatialAudio|Sql|StateMachine|Test|TextTo|"
                         r"VirtualKeyboard|WaylandCompositor|WebChannelQuick|WebEngineQuick|WebSockets|WebView)")
+    # and these are the computer's own business: its graphics driver needs its versions, not the ones from here
+    system = re.compile(r"lib(stdc\+\+|gcc_s|gbm|drm|X11|X11-xcb|xcb-glx|expat|fontconfig|freetype|z)\.so")
     for part in (window, cli):
-        part.binaries = [entry for entry in part.binaries if not unused.search(entry[0])]
+        part.binaries = [entry for entry in part.binaries if not unused.search(entry[0]) and not system.match(entry[0])]
         part.datas = [entry for entry in part.datas if not unused.search(entry[0])]
 
 version = None
