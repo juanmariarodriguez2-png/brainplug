@@ -45,7 +45,13 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             page.click("#tab-files")
             expect(page.locator("#status")).to_contain_text("Se ha dejado fuera .claude.json")
             expect(page.locator("#inputs > div")).to_have_count(7)  # the six, and the folder they came from
+            page.evaluate("""() => { window.seen = []; for (const k of ['pointerdown', 'mouseup', 'click', 'blur'])
+                window.addEventListener(k, e => window.seen.push([k, e.target.outerHTML?.slice(0, 80), e.clientX, e.clientY]), true); }""")
             page.click("text=Usar la carpeta")
+            page.wait_for_timeout(1500)
+            if page.locator("#inputs > div").count() != 1:
+                raise AssertionError(str(page.evaluate("[window.seen, inputs, document.getElementById('inputs').innerText]"))
+                                     + str(page.locator("text=Usar la carpeta").bounding_box()) + str(errors))
             expect(page.locator("#inputs > div")).to_have_count(1)
             page.click("#inputs .x")
             desk.pick = lambda kind: [str(vault)]
