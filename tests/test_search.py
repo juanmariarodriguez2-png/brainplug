@@ -4,7 +4,8 @@ import json
 import zipfile
 from datetime import datetime, timezone
 
-from brainplug import analysis, app, sources
+from brainplug import analysis, app, devices, sources
+from brainplug.pipeline import Options
 from brainplug.sources import Item
 
 NOTE = "The greenhouse needs a second water tank before the summer. " * 8
@@ -66,3 +67,19 @@ def test_chats_open_where_they_were_written():
 def test_a_large_record_keeps_the_file_small():
     when = datetime(2026, 1, 1, tzinfo=timezone.utc)
     assert len(analysis.search_text(Item("a", "a", when, "notes", "note", "word " * 9000), 4000)) == 4000
+
+
+def test_with_several_computers_only_this_ones_files_open(tmp_path):
+    vaults = {name: _vault(tmp_path / name) for name in ("alpha", "beta")}
+    (vaults["alpha"] / "Only alpha.md").write_text("Seeds that only the first computer knows about, in the shed", encoding="utf-8")
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    for name in ("alpha", "beta"):
+        items = devices.load(Options(inputs=[str(vaults[name])]), shared, name, say=lambda _: None)
+    part = devices.part_file(shared, "beta").read_text(encoding="utf-8")
+    assert '"path"' not in part and str(tmp_path) not in part  # where your files are stays on each computer
+    found = {i.title: analysis.origin(i) for i in items}
+    assert found["Water tank"] == ("Garden/Water tank.md", str((vaults["beta"] / "Garden" / "Water tank.md").resolve()))
+    assert found["Only alpha"] == ("Only alpha.md", None)
+    twin = Item("notes:a.md#2@My PC", "a", datetime(2026, 1, 1, tzinfo=timezone.utc), "notes", "note", "x", device="My PC")
+    assert analysis.origin(twin) == ("a.md", None)

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1 — 2026-12-22
+## 0.7.2 — 2026-12-22
 
 - **A search that finds your text and files.** Type in the box (or press `/`) and a list shows every item
   with all your words: its title, the passage where they are, the app, the date and the file. Accents
@@ -11,6 +11,15 @@
 - The map file now holds up to 20,000 characters of each item, so that search can read them, instead of
   the first 180, and where your files are. `--private` leaves all of it out, and a note marked private
   keeps only its first 180.
+
+## 0.7.1 — 2026-12-22
+
+- **Several computers, one brain.** With `--share`, `connect`, `mcp` and the new `brainplug share`
+  write what each computer read into a folder they all see (Google Drive, iCloud, a USB stick…)
+  and read what the others wrote, each thing once: chats are merged, an edited note is kept in
+  its newest version, copies are dropped. The same text is also written as plain files a phone
+  can read through Claude's connector to that service. Off by default; private notes and what
+  you left out are never written there. The web app reads such a folder too.
 
 ## 0.7.0 — 2026-12-22
 

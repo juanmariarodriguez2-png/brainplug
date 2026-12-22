@@ -6,6 +6,7 @@
     python -m brainplug brain ~/Vault            # a memory your AI can read and write
     python -m brainplug mcp --brain ~/Vault export.zip
     python -m brainplug connect ~/Vault          # add it to Claude, Cursor, Codex… on this computer
+    python -m brainplug share ~/Shared ~/Vault   # several computers, one brain, through a folder they share
     python -m brainplug doctor ~/Vault           # check that everything works
     python -m brainplug log ~/Vault              # what your assistants read from your brain
     python -m brainplug demo --open
@@ -30,6 +31,10 @@ INPUT_HELP = ("any mix of: ChatGPT/Claude export (.zip or conversations.json), G
               "Gmail .mbox, WhatsApp chat (.txt or .zip), Telegram result.json, Discord or Slack export (.zip or "
               "folder), Evernote .enex, Google Keep Takeout, Day One .json, Kindle My Clippings.txt, Roam .json, "
               "Word and PDF files, a Brainplug capture .json")
+
+
+SHARE_HELP = ("several computers, one brain: also write what is read on this computer into the vault, a folder your "
+              "computers share, and read what the others wrote there")
 
 
 def _renames(pairs: list[str] | None) -> dict[int, str]:
@@ -151,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="your vault: it is read, and assistants can save memories in DIR/Brainplug/Memory")
     m.add_argument("--topics", type=int, help="number of topics (default: automatic)")
     m.add_argument("--tz", help="time zone, e.g. Europe/Madrid (default: this computer's)")
+    m.add_argument("--share", action="store_true", help=SHARE_HELP)
+    m.add_argument("--device", metavar="NAME", default="", help="with --share: this computer's name (default: its own)")
     m.add_argument("--no-cache", action="store_true",
                    help="do not keep the index in this computer's cache folder (slower starts)")
     m.add_argument("--client", metavar="NAME", default="",
@@ -167,7 +174,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="also read your Claude Code, Codex, Gemini CLI and LM Studio chats")
     c.add_argument("--pdf", action="store_true",
                    help="also read the PDFs inside your vault, which are often other people's writing")
+    c.add_argument("--share", action="store_true", help=SHARE_HELP)
+    c.add_argument("--device", metavar="NAME", default="", help="with --share: this computer's name (default: its own)")
     c.add_argument("--print", dest="dry", action="store_true", help="show what would change, and change nothing")
+
+    sh = sub.add_parser("share", help="bring several computers together: write what this one has into a shared folder")
+    sh.add_argument("vault", help="the folder your computers share (synced, or on a USB stick)")
+    sh.add_argument("inputs", nargs="*", help="what to read on this computer: " + INPUT_HELP)
+    sh.add_argument("--device", metavar="NAME", default="", help="this computer's name (default: its own)")
+    reading(sh)
 
     dr = sub.add_parser("doctor", help="check that your brain answers and your assistants are connected")
     dr.add_argument("vault", nargs="?", help="your vault (default: the Obsidian vault opened most recently)")
@@ -182,13 +197,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "connect":
         from .connect import connect
         only = [s.strip() for s in (args.only or "").split(",") if s.strip()] or None
-        return connect(args.vault, args.inputs, only=only, sessions=args.sessions, dry=args.dry, pdf=args.pdf)
+        return connect(args.vault, args.inputs, only=only, sessions=args.sessions, dry=args.dry, pdf=args.pdf,
+                       share=args.share, device=args.device)
     if args.cmd == "doctor":
         from .connect import doctor
         return doctor(args.vault)
     if args.cmd == "log":
         from . import access
         return access.show(str(Path(args.vault).expanduser().resolve()) if args.vault else "", args.limit, args.clear)
+
+    if args.cmd == "share":
+        from . import devices
+        shared = Path(args.vault).expanduser()
+        if not shared.is_dir():
+            ap.error(f"{args.vault} does not exist. Check the path, or create the folder first.")
+        root = shared.resolve()
+        if not args.sessions and not args.notion and all(
+                Path(p).expanduser().resolve().is_relative_to(root) for p in args.inputs):
+            ap.error("say what to read on this computer, e.g.: brainplug share <shared folder> <your notes> --sessions")
+        name = devices.clean_name(args.device) or devices.default_name()
+        try:
+            items = devices.load(Options(inputs=list(args.inputs), me=list(args.me or []), pdf=args.pdf,
+                                         notion=args.notion, sessions=args.sessions), root, name)
+        except (FileNotFoundError, ValueError) as err:
+            ap.error(str(err))
+        print(f"Computers in {root}:")
+        for row in devices.listed(root):
+            print(f"  {row['device']}{' (this one)' if row['device'] == name else ''}: {row['items']} items, "
+                  f"last change {row['saved'][:10]}")
+        print(f"Together: {len(items)} items, each one once.")
+        return 0
 
     if args.cmd == "app":
         from .app import serve
@@ -275,12 +313,22 @@ def main(argv: list[str] | None = None) -> int:
                 print(brain.context())
             return 0
         quiet = lambda text: None  # noqa: E731
+        device, own = "", None
+        if args.share:
+            if not vault:
+                ap.error("--share needs the folder your computers share: --brain <folder>")
+            from . import devices
+            device = devices.clean_name(args.device) or devices.default_name()
+            own = [devices.part_file(vault, device), devices.readable_dir(vault, device)]
+        read = (lambda: devices.load(o, vault, device, quiet)) if device else (lambda: load(o, quiet))
         key = json.dumps({"inputs": [str(Path(p).expanduser().resolve()) for p in inputs], "me": o.me,
-                          "pdf": o.pdf, "notion": o.notion, "topics": args.topics, "tz": args.tz}, sort_keys=True)
+                          "pdf": o.pdf, "notion": o.notion, "topics": args.topics, "tz": args.tz,
+                          **({"share": device} if device else {})}, sort_keys=True)
         from .access import AccessLog
         noted = None if args.no_log or os.environ.get("BRAINPLUG_NO_LOG") else AccessLog(client=args.client, brain=vault or "")
-        brain = Brain(tz=local_tz(args.tz), n_topics=args.topics, vault=vault, loader=lambda: load(o, quiet),
-                      watch=inputs, cache=None if args.no_cache else cache_file(key), log=log, access=noted).start()
+        brain = Brain(tz=local_tz(args.tz), n_topics=args.topics, vault=vault, loader=read,
+                      watch=inputs, cache=None if args.no_cache else cache_file(key), log=log, access=noted,
+                      ignore=own).start()
         log("Brainplug is answering; your files are read in the background"
             + (f", and memories go to {vault}" if vault else "") + ".")
         make_server(brain).run()

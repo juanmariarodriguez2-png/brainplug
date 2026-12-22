@@ -217,7 +217,9 @@ class Brain:
     def __init__(self, items: list[Item] | None = None, tz=None, n_topics: int | None = None,
                  vault: str | Path | None = None, loader: Callable[[], list[Item]] | None = None,
                  watch: list[str] | None = None, cache: str | Path | None = None,
-                 log: Callable[[str], None] | None = None, access: access.AccessLog | None = None):
+                 log: Callable[[str], None] | None = None, access: access.AccessLog | None = None,
+                 ignore: list[Path] | None = None):
+        self.ignore = ignore  # what this computer writes into a shared folder (devices.py)
         self.tz, self.n_topics = tz, n_topics
         self.access = access  # where each tool call is noted (None: not noted)
         self.vault = Path(vault).expanduser() if vault else None
@@ -276,7 +278,7 @@ class Brain:
 
     def _fingerprint(self) -> str:
         from .sync import fingerprint
-        return fingerprint(self.watch) if self.watch else ""
+        return fingerprint(self.watch, self.ignore) if self.watch else ""
 
     def _from_cache(self, fp: str) -> Index | None:
         if not self.cache or not self.cache.exists():
@@ -492,7 +494,8 @@ class Brain:
         with self.lock:
             path = memory.forget(self.vault, index.items[i].title)
             if path is None:
-                return "That memory is no longer in the vault."
+                return ("That memory is no longer in the vault." if not index.items[i].device else "That memory is kept in "
+                        f"another folder, on {index.items[i].device}: archive it there, or use `exclude`.")
             index.hidden.add(i)
             self._own_write()
         return f"Archived {path.name}. The note is still in the vault, marked archived; it will not be used again."
@@ -598,8 +601,11 @@ class Brain:
             counts[index.source(i)] = counts.get(index.source(i), 0) + 1
         out = [f"{len(live)} items, {sum(index.items[i].words for i in live):,} words, from {n['first']} to "
                f"{max(m['d'] for m in index.meta)}.",
-               "Sources: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])) + ".",
-               "", "Topics (biggest first):"]
+               "Sources: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])) + "."]
+        where = Counter(index.items[i].device for i in live)
+        if any(where):
+            out.append("Computers: " + ", ".join(f"{name or 'the shared folder'} {c}" for name, c in where.most_common()) + ".")
+        out += ["", "Topics (biggest first):"]
         out += [f"  {t['id'] + 1}. {t['name']} — {t['count']} items ({round(t['share'] * 100)}%)"
                 + (f", terms: {', '.join(t['terms'])}" if t["terms"] else "") for t in index.topics]
         if self.vault and any(" · " in t["name"] for t in index.topics):

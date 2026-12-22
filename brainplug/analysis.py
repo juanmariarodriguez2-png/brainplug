@@ -325,6 +325,8 @@ def origin(item: Item) -> tuple[str | None, str | None]:
     """The file an item came from, and what opens the original: its path here or its web address."""
     source, _, key = item.id.partition(":")
     if source in FILES and key:
+        if item.device:  # a second note at the same path carries its computer's name
+            key = key.removesuffix(f"@{item.device}")
         return re.sub(r"#\d+$", "", key), item.path or None
     if source in CHATS and _UUID.fullmatch(key):
         return None, CHATS[source] + key

@@ -5,7 +5,7 @@
 import * as brain from './brain.js';
 import { STOP_WORDS } from './stopwords.js';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 const PALETTE = ['#4cc9f0', '#f72585', '#b8f35a', '#ffb703', '#9d4edd', '#2ec4b6', '#ff6b6b', '#ffd6a5', '#80ffdb',
   '#c77dff', '#f15bb5', '#00bbf9', '#fee440', '#a0c4ff', '#ff9f1c', '#06d6a0'];
 const KINDS = ['chat', 'note', 'message'];
@@ -542,7 +542,9 @@ function searchText(it, limit) {
 
 /** The file an item came from, and what opens the original. Same rule as analysis.origin. */
 function origin(it) {
-  const at = it.id.indexOf(':'), source = it.id.slice(0, at), key = it.id.slice(at + 1);
+  const at = it.id.indexOf(':'), source = it.id.slice(0, at);
+  let key = it.id.slice(at + 1);
+  if (it.device && key.endsWith(`@${it.device}`)) key = key.slice(0, -it.device.length - 1);  // a second note at the same path
   if (at > 0 && FILES.has(source) && key) return [key.replace(/#\d+$/, ''), it.path || null];
   if (Object.hasOwn(CHATS, source) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key)) return [null, CHATS[source] + key];
   return [null, null];

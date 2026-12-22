@@ -111,11 +111,13 @@ def clients() -> list[Client]:
 
 
 def server_command(vault: str | Path | None, inputs: list[str] | None = None,
-                   sessions: bool = False, pdf: bool = False) -> tuple[str, list[str]]:
+                   sessions: bool = False, pdf: bool = False, share: bool = False,
+                   device: str = "") -> tuple[str, list[str]]:
     """The absolute command that starts this Brainplug's MCP server."""
     args = ["mcp"] + (["--brain", str(Path(vault).expanduser().resolve())] if vault else [])
     args += [str(Path(p).expanduser().resolve()) for p in inputs or []]
     args += (["--sessions"] if sessions else []) + (["--pdf"] if pdf else [])
+    args += (["--share"] if share else []) + (["--device", device] if share and device else [])
     exe = shutil.which(NAME)
     temporary = exe and re.search(r"[\\/](?:uv[\\/]archive-|\.cache[\\/]uv[\\/]|pipx[\\/]\.cache)", exe)
     if exe and not temporary:
@@ -213,7 +215,8 @@ def connect_one(client: Client, command: str, args: list[str], dry: bool = False
 
 
 def connect(vault: str | Path | None, inputs: list[str] | None = None, only: list[str] | None = None,
-            sessions: bool = False, dry: bool = False, pdf: bool = False, say=print) -> int:
+            sessions: bool = False, dry: bool = False, pdf: bool = False, say=print, share: bool = False,
+            device: str = "") -> int:
     if vault is None:
         known = obsidian_vaults()
         if not known:
@@ -226,8 +229,14 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
         return 2
     if not dry:
         memory.init(vault)
-    command, args = server_command(vault, inputs, sessions, pdf)
+    command, args = server_command(vault, inputs, sessions, pdf, share, device)
     say(f"Brainplug {__version__} will start as:\n  {command} {' '.join(args)}\n")
+    if share:
+        from . import devices
+        name = devices.clean_name(device) or devices.default_name()
+        say(f"What is read on this computer will also be written into\n  {devices.part_file(vault, name).parent.parent}\n"
+            f"as \"{name}\", for your other devices, except private notes and what you left out. If a cloud\n"
+            "service syncs that folder, it keeps a copy.\n")
     wanted = [c for c in clients() if not only or c.key in only]
     unknown = sorted(set(only or []) - {c.key for c in clients()})
     if unknown:
@@ -384,7 +393,7 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
     latest = newer_version()
     if latest:
         say(f"  ! Brainplug {latest} is out (you have {__version__}). Update with: uv tool upgrade brainplug "
-            "(or: pip install -U brainplug)")
+            "(or: pip install -U brainplug)" + (", after quitting your assistants" if os.name == "nt" else ""))
     check(sys.version_info >= (3, 10), "Python 3.10 or later")
     try:
         import importlib.metadata as md
@@ -415,6 +424,9 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
             check(True, "memories can be saved")
         except OSError as err:
             check(False, "memories can be saved", f"the Memory folder is not writable: {err}")
+        from . import devices
+        for row in devices.listed(vault):
+            say(f"  · {row['device']}: {row['items']} items shared, last change {row['saved'][:10]}")
         waiting = memory.pending(vault)
         if waiting:
             say(f"  ! {len(waiting)} preference(s) from assistants wait for your approval: "

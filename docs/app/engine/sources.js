@@ -368,7 +368,7 @@ function metaDate(meta) {
 
 // Notes Brainplug wrote itself are a copy of things already read, so they are skipped;
 // the memory folder and "About me" are read as the source "memory".
-const GENERATED = /(?:^|\/)Brainplug\/(?:Items\/|Topics\/|Brainplug\.md$|Excluded\.md$|Topic names\.md$)/;
+const GENERATED = /(?:^|\/)Brainplug\/(?:Items\/|Topics\/|Readable\/|Brainplug\.md$|Excluded\.md$|Topic names\.md$)/;
 const TOPIC_NAMES = /(?:^|\/)Brainplug\/Topic names\.md$/;
 const NAME_LINE = /^\s*[-*]\s+\*\*(.+?)\*\*\s+·\s+(.+?)\s*$/;
 const EXCLUDED = /(?:^|\/)Brainplug\/Excluded\.md$/;
@@ -1157,6 +1157,11 @@ const wantedCsv = rel => DISCORD.test(rel.toLowerCase());
 // JSON whose meaning depends on where it was (Discord, Slack, Keep) or on the rest of the
 // export (who you are in Telegram and Slack) is kept in ctx until everything has been read.
 function route(data, where, ctx) {
+  if (isDevice(data)) {  // a sync program may leave copies: each computer's newest file counts
+    const name = String(data.device || ''), known = ctx.devices.get(name);
+    if (!known || String(data.saved || '') >= String(known.saved || '')) ctx.devices.set(name, data);
+    return [];
+  }
   const low = where.toLowerCase();
   const discord = DISCORD.exec(low);
   if (discord) {
@@ -1190,6 +1195,8 @@ function route(data, where, ctx) {
 const wantedHtml = rel => { const low = rel.toLowerCase(); return low.includes('gemini') && low.includes('activ'); };
 const hiddenPath = rel => rel.split('/').some(p => p.startsWith('.') || SKIP_DIRS.has(p));
 
+const saved = (it, file) => Object.assign(it, { modified: file.mtime });
+
 async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, hint = '' } = {}) {
   const ext = suffix(file.path);
   ctx.progress('file', rel);
@@ -1214,13 +1221,13 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
   if (ext === '.docx') {
     try {
       const doc = baseName(file.path).startsWith('~$') ? null : await parseDocx(file, rel, ctx);
-      return doc ? [doc] : [];
+      return doc ? [saved(doc, file)] : [];
     } catch (err) { if (!(err instanceof ZipSkip)) throw err; return []; }
   }
   if (ext === '.pdf') {
     if (inside && !ctx.pdf) return [];  // PDFs in a folder are usually other people's writing
     const doc = await parsePdf(file, rel, ctx);
-    return doc ? [doc] : [];
+    return doc ? [saved(doc, file)] : [];
   }
   if (NOTE_SUFFIXES.has(ext)) {
     const text = await file.text(ext === '.txt' ? 60000000 : MAX_NOTE);
@@ -1261,7 +1268,7 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
     if (GENERATED.test(rel)) return [];
     const note = ext !== '.txt' && NOTION_ID.test(stem(file.path))
       ? parseNotionPage(text, file.path, rel, file.mtime) : parseNote(text, file.path, rel, MEMORY.test(rel) ? 'memory' : noteSource, file.mtime);
-    return note ? [note] : [];
+    return note ? [saved(note, file)] : [];
   }
   return [];
 }
@@ -1310,7 +1317,7 @@ export async function load(inputs, options = {}) {
     progress: options.progress || (() => {}), note: text => { if (!notes.includes(text)) notes.push(text); },
     excludedIds: new Set(), excludedSources: new Set(), excludedFolders: new Set(), excludedWords: new Set(), topicNames: [],
     telegramChats: [], telegramIds: new Set(), discordRows: new Map(), discordNames: new Map(), discordIndex: new Map(),
-    slackUsers: [], slackDays: new Map(),
+    slackUsers: [], slackDays: new Map(), devices: new Map(),
   };
   const found = [];
   const folders = new Map();
@@ -1377,6 +1384,11 @@ export async function load(inputs, options = {}) {
     } else if (it.words > old.words) items.set(it.id, it);  // an older and a newer export of the same thread
   }
   const leftOut = leavesOut(ctx);
+  const byCode = (a, b) => { const x = [...a], y = [...b]; for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i].codePointAt(0) - y[i].codePointAt(0); return x.length - y.length; };
+  for (const name of [...ctx.devices.keys()].sort(byCode)) {  // the same order everywhere, so items keep the same ids
+    for (const it of parseDevice(ctx.devices.get(name))) addDeviceItem(items, it);
+  }
+  if (ctx.devices.size) dropCopies(items, leftOut);
   const kept = [...items.values()].filter(it => !leftOut(it)).map(maskSecrets);
   return { items: kept.sort((a, b) => a.created - b.created), notes, topicNames: ctx.topicNames };
 }
@@ -1401,6 +1413,76 @@ function maskSecrets(it) {
   const mask = s => s.replace(SECRET, '[secret]');
   const text = mask(it.text);
   return { ...it, title: mask(it.title), text, words: countWords(text), ...(it.msgs ? { msgs: it.msgs.map(mask) } : {}) };
+}
+
+// ------------------------------------------------- several computers
+// brainplug/devices.py writes one file per computer into a folder they share.
+const SAME_NOTE = 0.8;  // share of an older version's words found in the newer one: it is the same note, edited
+const isDevice = data => isObj(data) && data.format === 'brainplug-device';
+const PRIVATE = new Set(['private', 'privado', 'privada', 'brainplug/private']);
+const isPrivate = it => it.tags.some(t => PRIVATE.has(t.toLowerCase()));
+
+/** What another computer read, as it wrote it into the shared folder. */
+function parseDevice(data) {
+  const device = String(data.device || '').trim() || 'computer';
+  const strings = v => (Array.isArray(v) ? v.map(String) : []);
+  const items = [];
+  for (const row of Array.isArray(data.items) ? data.items : []) {
+    if (!isObj(row)) continue;
+    const created = parseDate(row.created), msgs = strings(row.msgs);
+    const parts = strings(row.parts).map(parseDate).filter(p => p !== null);
+    const text = String(row.text || msgs.join('\n')), source = String(row.source || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!row.id || created === null || !source || !text.trim()) continue;
+    items.push(item(String(row.id), String(row.title || 'Untitled'), created, source,
+      ['chat', 'note', 'message'].includes(row.kind) ? row.kind : 'note', text,
+      { parts, size: Number.isInteger(row.size) ? row.size : 1, links: strings(row.links), tags: strings(row.tags),
+        dated: row.dated !== false, msgs: msgs.length === parts.length ? msgs : [], modified: parseDate(row.modified), device }));
+  }
+  return items;
+}
+
+/** Nearly all the words of the older version are in the newer one, so little is lost by keeping that. */
+function inNewer(old, now) {
+  const left = new Map(), words = old.text.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const w of now.text.toLowerCase().split(/\s+/)) left.set(w, (left.get(w) || 0) + 1);
+  let shared = 0;
+  for (const w of words) if (left.get(w)) { left.set(w, left.get(w) - 1); shared++; }
+  return shared >= SAME_NOTE * words.length;
+}
+const keepPrivate = (kept, other) => (isPrivate(other) && !isPrivate(kept) ? { ...kept, tags: [...kept.tags, 'private'] } : kept);
+
+/** The same chat is merged; the same note edited on one computer is kept once, in its newest version;
+ *  two different notes that happen to have the same path are both kept. */
+function addDeviceItem(items, it) {
+  const old = items.get(it.id);
+  if (!old) items.set(it.id, it);
+  else if (old.text === it.text) items.set(it.id, keepPrivate(old, it));
+  else if (old.msgs && old.msgs.length && it.msgs.length) items.set(it.id, keepPrivate(mergeChats(old, it), isPrivate(old) ? old : it));
+  else if (it.kind === 'note') {
+    const id = it.id;
+    for (const at of [id, ...[...items.keys()].filter(k => k.startsWith(`${id}@`))]) {
+      const other = items.get(at), newer = (it.modified || it.created) > (other.modified || other.created);
+      const [first, last] = newer ? [other, it] : [it, other];
+      if (inNewer(first, last)) { items.set(at, { ...keepPrivate(last, first), id: at }); return; }
+    }
+    items.set(`${id}@${it.device}`, { ...it, id: `${id}@${it.device}` });
+  } else if (it.words > old.words) items.set(it.id, it);
+}
+
+/** The same note kept in different folders on different computers counts once. If one copy is private or left out, so are the others. */
+function dropCopies(items, leftOut) {
+  const first = new Map(), out = new Set();
+  for (const [key, it] of [...items]) {
+    if (it.kind !== 'note' || it.words < 8) continue;
+    const text = same(it.text);
+    if (!first.has(text)) { first.set(text, key); continue; }
+    const at = first.get(text), kept = items.get(at);
+    if ((kept.device || '') === (it.device || '')) continue;
+    if (leftOut(it)) out.add(at);
+    items.set(at, keepPrivate(kept, it));
+    items.delete(key);
+  }
+  for (const key of out) items.delete(key);
 }
 
 const same = text => text.split(/\s+/).filter(Boolean).join(' ');
