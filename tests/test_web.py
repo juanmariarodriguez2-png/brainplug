@@ -71,7 +71,7 @@ def test_javascript_engine_matches_python(tmp_path):
     # what was read, and every number computed from it, must be identical
     assert js["numbers"] == py["numbers"]
     assert js["months"] == py["months"]
-    key = lambda it: (it["d"], it["s"], it["t"], it["w"], it["n"], it["p"], it["u"], it["h"], it["x"])  # noqa: E731
+    key = lambda it: (it["d"], it["s"], it["t"], it["w"], it["n"], it["p"], it["u"], it["h"], it["x"], it["b"], it["f"])  # noqa: E731
     assert sorted(map(key, js["items"])) == sorted(map(key, py["items"]))
     assert "OTHERWORD" not in json.dumps(js) and "ASSISTANTWORD" not in json.dumps(js)
 
@@ -100,6 +100,7 @@ def test_javascript_private_mode_leaves_your_text_out(tmp_path):
     js = json.loads((tmp_path / "js.json").read_text(encoding="utf-8"))
     assert js["meta"]["private"] is True and js["numbers"]["longest"]["title"] is None
     assert all(it["t"] is None and it["x"] is None and it["tm"] is None for it in js["items"])
+    assert all(it["b"] is None and it["f"] is None and it["l"] is None for it in js["items"])
     assert all(t["terms"] == [] for t in js["topics"])  # keywords are words from your text too
     html = (tmp_path / "js.html").read_text(encoding="utf-8")
     start = html.index('<script id="bp-data"')
