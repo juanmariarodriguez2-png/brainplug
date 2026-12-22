@@ -139,6 +139,7 @@ const api = (path, opts = {}) => fetch(path, { ...opts, headers: { 'X-Brainplug-
 
 const queue = [];          // {file, path}
 const marked = new Set();  // vault roots already flagged
+const unread = [];         // dropped files and folders the browser could not open, by path
 const KEEP = ['.zip', '.md', '.markdown', '.txt', '.mbox', '.docx', '.pdf'];
 function wanted(path) {
   const parts = path.split('/'), name = parts[parts.length - 1].toLowerCase();
@@ -157,10 +158,14 @@ function list() {
   const groups = new Map();
   shown.forEach(q => { const root = q.path.split('/')[0]; const g = groups.get(root) || { n: 0, size: 0 }; g.n++; g.size += q.file.size; groups.set(root, g); });
   $('files').innerHTML = [...groups].map(([name, g]) => `<div><span>${name.replace(/[<>&]/g, '')}${g.n > 1 ? ` (${g.n})` : ''}</span><span>${g.size < 1e6 ? Math.max(1, Math.round(g.size / 1e3)) + ' KB' : (g.size / 1e6).toFixed(1) + ' MB'}</span></div>`).join('');
-  $('status').className = ''; $('status').textContent = shown.length ? T.filesN(shown.length) : '';
+  $('status').className = ''; $('status').textContent = [shown.length ? T.filesN(shown.length) : '', unread.length ? leftOut(unread) : ''].filter(Boolean).join('. ');
 }
+const leftOut = names => T.skipped(names.length, names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : ''));
 const readAll = reader => new Promise((res, rej) => reader.readEntries(res, rej));
-async function walk(entry, prefix) {
+async function walk(entry, prefix) {  // one that cannot be opened is named, and the rest goes on
+  try { await visit(entry, prefix); } catch { unread.push(prefix + entry.name); }
+}
+async function visit(entry, prefix) {
   if (entry.isFile) { const file = await new Promise((res, rej) => entry.file(res, rej)); add(file, prefix + file.name); }
   else if (entry.isDirectory) {
     const reader = entry.createReader();
@@ -180,7 +185,7 @@ drop.addEventListener('drop', async e => {
 $('pickFiles').onclick = () => $('inFiles').click();
 $('pickFolder').onclick = () => $('inFolder').click();
 ['inFiles', 'inFolder'].forEach(id => $(id).addEventListener('change', e => { [...e.target.files].forEach(f => add(f, f.webkitRelativePath || f.name)); e.target.value = ''; list(); }));
-$('clear').onclick = async () => { queue.length = 0; marked.clear(); await api('/reset', { method: 'POST' }); list(); $('done').style.display = 'none'; };
+$('clear').onclick = async () => { queue.length = 0; unread.length = 0; marked.clear(); await api('/reset', { method: 'POST' }); list(); $('done').style.display = 'none'; };
 
 $('go').onclick = async () => {
   const paths = $('paths').value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -188,8 +193,8 @@ $('go').onclick = async () => {
   status.className = '';
   if (!queue.length && !paths.length) { status.className = 'err'; status.textContent = T.none; return; }
   $('go').disabled = true; $('done').style.display = 'none';
-  const skipped = [];  // files the browser or the disk refused: said by name, and the rest goes on
-  const left = () => T.skipped(skipped.length, skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? '…' : ''));
+  const skipped = [...unread];  // files the browser or the disk refused: said by name, and the rest goes on
+  let copied = 0;
   const reach = (path, opts) => api(path, opts).catch(() => { throw new Error(T.gone); });
   try {
     await reach('/reset', { method: 'POST' });
@@ -198,8 +203,9 @@ $('go').onclick = async () => {
       const r = await api('/upload?name=' + encodeURIComponent(queue[i].path), { method: 'PUT', body: queue[i].file }).catch(() => null);
       if (!r) await reach('/ping');  // the file's fault, or has Brainplug been closed?
       if (!r || !r.ok) skipped.push(queue[i].path);
+      else if (!queue[i].hidden) copied++;
     }
-    if (skipped.length && !paths.length && skipped.length >= queue.filter(q => !q.hidden).length) throw new Error(left());
+    if (skipped.length && !paths.length && !copied) throw new Error(leftOut(skipped));
     status.textContent = T.analysing;
     const res = await (await reach('/build', { method: 'POST', body: JSON.stringify({
       paths, title: $('title').value, lang: $('lang').value, me: $('me').value,
@@ -208,7 +214,7 @@ $('go').onclick = async () => {
     if (!res.ok) throw new Error(res.error);
     status.textContent = '';
     $('sum').textContent = T.summary(res.items.toLocaleString(), res.sources.map(s => `${s.name} ${s.count}`).join(' · '));
-    $('notes').textContent = [...(res.notes || []), ...(skipped.length ? [left()] : [])].join(' ');
+    $('notes').textContent = [...(res.notes || []), ...(skipped.length ? [leftOut(skipped)] : [])].join(' ');
     $('topicList').innerHTML = res.topics.map(t => `<li>${t.name.replace(/[<>&]/g, '')} <span class="muted">· ${t.count}</span></li>`).join('');
     $('open').href = '/result?t=' + TOKEN; $('save').href = '/result?download=1&t=' + TOKEN;
     $('done').style.display = 'block';

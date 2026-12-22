@@ -281,6 +281,10 @@ def _row(item) -> dict:
                                   "telegram group", "telegram name given"])
 def test_javascript_reads_them_like_python(more, tmp_path, case):
     inputs, me = _parity_inputs(case, more, tmp_path)
+    # Python dates a file by its creation when that is earlier, and a browser only sees the last change:
+    # on Windows the two differ by a moment in a file just written, so make the last change clearly older
+    for path in [f for i in inputs for f in ([i] if i.is_file() else i.rglob("*")) if f.is_file()]:
+        os.utime(path, (1_760_000_000, 1_760_000_000))
     notes: list[str] = []
     py = {i.id: _row(i) for i in sources.load(inputs, me=me, notes=notes)}
     done = subprocess.run([NODE, str(ROOT / "tests" / "js" / "load_items.mjs"), json.dumps(me), *map(str, inputs)],
