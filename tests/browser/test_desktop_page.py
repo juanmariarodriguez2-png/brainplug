@@ -13,6 +13,14 @@ from helpers import notes_folder  # noqa: E402
 from brainplug import connect, desktop  # noqa: E402
 
 
+def see_map(page):
+    """Wait until the map is drawn, as a person would. Until its first picture is on the screen, Chrome can still
+    send it clicks meant for the page that has just taken its place."""
+    from playwright.sync_api import expect
+    expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=30000)
+    page.frame(url="**/map**").evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+
+
 def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
     from playwright.sync_api import expect, sync_playwright
 
@@ -42,16 +50,11 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             page.click("#pickFiles")
             page.click("#go")
             expect(page.locator("#when")).to_contain_text("5 elementos", timeout=60000)
+            see_map(page)
             page.click("#tab-files")
             expect(page.locator("#status")).to_contain_text("Se ha dejado fuera .claude.json")
             expect(page.locator("#inputs > div")).to_have_count(7)  # the six, and the folder they came from
-            page.evaluate("""() => { window.seen = []; for (const k of ['pointerdown', 'mouseup', 'click', 'blur'])
-                window.addEventListener(k, e => window.seen.push([k, e.target.outerHTML?.slice(0, 80), e.clientX, e.clientY]), true); }""")
             page.click("text=Usar la carpeta")
-            page.wait_for_timeout(1500)
-            if page.locator("#inputs > div").count() != 1:
-                raise AssertionError(str(page.evaluate("[window.seen, inputs, document.getElementById('inputs').innerText]"))
-                                     + str(page.locator("text=Usar la carpeta").bounding_box()) + str(errors))
             expect(page.locator("#inputs > div")).to_have_count(1)
             page.click("#inputs .x")
             desk.pick = lambda kind: [str(vault)]
@@ -59,7 +62,7 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             expect(page.locator("#inputs")).to_contain_text(str(vault))
             page.click("#go")
             expect(page.locator("#when")).to_contain_text("20 elementos", timeout=60000)
-            expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=30000)
+            see_map(page)
 
             (vault / "New.md").write_text("A new note about the vegetable garden and tomatoes.", encoding="utf-8")
             page.reload()  # opened again: straight to the map
@@ -67,6 +70,7 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             expect(page.locator("#when")).to_contain_text("Hay cambios")
             page.click("#update")
             expect(page.locator("#when")).to_contain_text("21 elementos", timeout=60000)
+            see_map(page)
 
             vault.rename(tmp_path / "Moved")
             page.click("#update")

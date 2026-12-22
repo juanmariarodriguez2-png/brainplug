@@ -2,6 +2,7 @@ import time
 from conftest import GPU
 from brainplug import connect, desktop
 from helpers import notes_folder
+from test_desktop_page import see_map
 
 
 def test_race(tmp_path, chrome, monkeypatch):
@@ -23,18 +24,13 @@ def test_race(tmp_path, chrome, monkeypatch):
         while time.time() < end:
             n += 1
             page.evaluate("async n=>{inputs=n;listInputs();await build({inputs:n,title:'x',lang:'es',topics:null,me:[],pdf:false,private:false,sessions:false})}", notes)
-            frame = page.frame(url="**/map**")
             page.evaluate(LISTEN)
-            if frame and n % 2:
-                try:
-                    frame.evaluate(LISTEN)
-                except Exception as err:
-                    log.append(str(err)[:80])
+            see_map(page)
             page.click("#tab-files")
             page.click("text=Usar la carpeta")
             page.wait_for_timeout(300)
             if page.locator("#inputs > div").count() != 1:
-                inner = frame.evaluate("window.seen") if frame and n % 2 else None
+                inner = None
                 log.append((n, page.evaluate("[seen, document.activeElement.id, Math.round(performance.now())]"), "map:", inner))
     server.shutdown()
     server.server_close()
