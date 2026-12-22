@@ -62,6 +62,7 @@
     <a class="opt" href="#memory" data-i="navMemory"></a>
     <a class="opt" href="#reads" data-i="navReads"></a>
     <a class="opt" href="#how" data-i="navHow"></a>
+    <a class="opt" href="#download" data-i="navGet"></a>
     <a href="https://github.com/juanrde/brainplug">GitHub</a>
     <button class="lang" id="lang" type="button"></button>
   </header>
@@ -72,9 +73,10 @@
       <p class="sub" data-i="heroSub"></p>
       <p class="lead" data-i="heroLead"></p>
       <div class="actions">
-        <a class="btn" href="app/" id="make" data-i="make"></a>
-        <a class="btn ghost" href="#memory" id="mem" data-i="mem"></a>
+        <a class="btn" href="#download" id="get" data-i="get"></a>
+        <a class="btn ghost" href="app/" id="make" data-i="make"></a>
       </div>
+      <p class="note" id="getNote" style="margin-top:14px"></p>
       <figure class="stage">
         <iframe src="demo.html" title="Brainplug demo" loading="lazy"></iframe>
         <figcaption data-i="demoCap"></figcaption>
@@ -143,6 +145,18 @@ brainplug doctor ~/Vault</code></pre>
       </div>
     </section>
 
+    <section id="download">
+      <h2 class="say" data-i="dlSay"></h2>
+      <p class="lead" data-i="dlLead"></p>
+      <ul class="rows after">
+        <li><span class="name"><a href="https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Setup.exe">Windows</a></span><span class="what" data-i="dlWin"></span></li>
+        <li><span class="name"><a href="https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Apple.dmg" data-i="dlMacAT"></a></span><span class="what" data-i="dlMacA"></span></li>
+        <li><span class="name"><a href="https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Intel.dmg" data-i="dlMacIT"></a></span><span class="what" data-i="dlMacI"></span></li>
+        <li><span class="name"><a href="https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Linux.AppImage">Linux</a></span><span class="what" data-i="dlLinux"></span></li>
+      </ul>
+      <p class="note" data-i="dlNote" style="max-width:660px;margin-top:22px"></p>
+    </section>
+
     <section id="use">
       <h2 class="say" data-i="useSay"></h2>
       <ul class="rows after">
@@ -202,7 +216,14 @@ const TXT = {
     heroSay: 'Plug your brain into your AI.',
     heroSub: 'Everything you write has a shape.', closeSay: 'Plug your brain in.',
     heroLead: 'Brainplug turns your AI chats, your notes, your mail and your messages into a 3D brain you can walk through, and into a memory that Claude, Cursor, Codex and other assistants plug into, so they never start from zero. It all stays on your computer.',
-    make: 'See my brain', mem: 'Give my AI a memory', code: 'Read the code',
+    get: 'Download the app', getWin: 'Download for Windows', getLinux: 'Download for Linux', makePhone: 'See my brain', getSmall: 'Free, for Windows, Mac and Linux.', make: 'Or use it in the browser',
+    navGet: 'Download',
+    dlSay: 'A program like any other.', dlLead: 'With a window of its own, not a browser tab. It remembers your files and folders, opens on your brain, updates it with one button and connects your AI assistants. Everything stays on your computer.',
+    dlWin: 'Windows 10 or 11. Open the file and follow the steps. If Windows says it protected your PC, press <b>More info</b> and then <b>Run anyway</b>.',
+    dlMacAT: 'Mac with an Apple chip', dlMacA: 'M1 or later. Drag Brainplug to Applications and open it. When macOS says it cannot verify it, go to <b>System Settings › Privacy &amp; Security</b> and press <b>Open Anyway</b>.',
+    dlMacIT: 'Mac with an Intel chip', dlMacI: 'The same steps. To know which one you have: Apple menu › About This Mac.',
+    dlLinux: 'For 64-bit PCs. Make the file executable (Properties › Permissions) and open it.',
+    dlNote: 'Those warnings appear because the app is new and does not carry a paid signature yet. The code is open, and <a href="https://github.com/juanrde/brainplug/releases/latest">each release</a> lists the fingerprint (SHA-256) of its files.', code: 'Read the code',
     demoCap: 'A live example with invented data. Drag to turn it, click a dot to open it, press Galaxy, or press play to watch 18 months grow.',
     readsSay: 'It reads what you already have, the way each app hands it over.',
     rChatgpt: 'The export .zip. Your side of every conversation.',
@@ -261,7 +282,14 @@ const TXT = {
     heroSay: 'Enchufa tu cerebro a tu IA.',
     heroSub: 'Todo lo que escribes tiene una forma.', closeSay: 'Enchufa tu cerebro.',
     heroLead: 'Brainplug convierte tus chats con IA, tus notas, tus correos y tus mensajes en un cerebro 3D que puedes recorrer, y en una memoria a la que se conectan Claude, Cursor, Codex y otros asistentes para no empezar nunca de cero. Todo se queda en tu ordenador.',
-    make: 'Ver mi cerebro', mem: 'Dar memoria a mi IA', code: 'Leer el código',
+    get: 'Descargar la aplicación', getWin: 'Descargar para Windows', getLinux: 'Descargar para Linux', makePhone: 'Ver mi cerebro', getSmall: 'Gratis, para Windows, Mac y Linux.', make: 'O úsala en el navegador',
+    navGet: 'Descargar',
+    dlSay: 'Un programa como cualquier otro.', dlLead: 'Con su propia ventana, no una pestaña del navegador. Recuerda tus archivos y carpetas, se abre en tu cerebro, lo pone al día con un botón y conecta tus asistentes de IA. Todo se queda en tu ordenador.',
+    dlWin: 'Windows 10 u 11. Abre el archivo y sigue los pasos. Si Windows dice que protegió su PC, pulsa <b>Más información</b> y después <b>Ejecutar de todas formas</b>.',
+    dlMacAT: 'Mac con chip de Apple', dlMacA: 'M1 o posterior. Arrastra Brainplug a Aplicaciones y ábrelo. Cuando macOS diga que no puede verificarlo, ve a <b>Ajustes del Sistema › Privacidad y seguridad</b> y pulsa <b>Abrir igualmente</b>.',
+    dlMacIT: 'Mac con chip de Intel', dlMacI: 'Los mismos pasos. Para saber cuál tienes: menú Apple › Acerca de este Mac.',
+    dlLinux: 'Para ordenadores de 64 bits. Haz el archivo ejecutable (Propiedades › Permisos) y ábrelo.',
+    dlNote: 'Esos avisos salen porque la aplicación es nueva y todavía no lleva una firma de pago. El código es abierto, y <a href="https://github.com/juanrde/brainplug/releases/latest">cada versión</a> indica la huella (SHA-256) de sus archivos.', code: 'Leer el código',
     demoCap: 'Un ejemplo en vivo con datos inventados. Arrastra para girarlo, pulsa un punto para abrirlo, prueba Galaxia o dale a reproducir para ver crecer 18 meses.',
     readsSay: 'Lee lo que ya tienes, tal como te lo da cada app.',
     rChatgpt: 'El .zip de exportación. Tu parte de cada conversación.',
@@ -325,6 +353,13 @@ function apply() {
   document.getElementById('lang').innerHTML = T.lang;
   document.querySelectorAll('.copy').forEach(b => { b.textContent = T.copy; });
   document.querySelectorAll('a[href^="app/"]').forEach(a => { a.href = 'app/' + (lang === 'es' ? '?lang=es' : ''); });
+  // Windows and Linux get their file straight away; a Mac does not say which chip it has, and a phone gets the web app
+  const ua = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  const file = phone ? '' : /Windows/.test(ua) ? 'Win' : /Linux x86_64/.test(ua) ? 'Linux' : '';
+  const get = document.getElementById('get'), make = document.getElementById('make');
+  if (file) { get.textContent = T['get' + file]; get.href = document.querySelector(`#download a[href$="${file === 'Win' ? '.exe' : '.AppImage'}"]`).href; }
+  document.getElementById('getNote').textContent = T.getSmall;
+  if (phone) { make.classList.remove('ghost'); make.textContent = T.makePhone; get.classList.add('ghost'); get.before(make); }
   const demo = document.querySelector('.stage iframe'), src = lang === 'es' ? 'demo_es.html' : 'demo.html';
   if (demo.getAttribute('src') !== src) demo.setAttribute('src', src);
 }
