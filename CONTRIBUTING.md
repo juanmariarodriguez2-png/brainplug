@@ -24,7 +24,8 @@ The Python package is in `brainplug/`:
 | `notion_api.py` | Read Notion pages through its API. |
 
 In `docs/app/`, `index.html` handles the page and files; `worker.js` runs analysis
-off the main thread. `docs/app/engine/` is the JavaScript port.
+off the main thread. `docs/app/engine/` is the JavaScript port. `phone.js`, `sw.js` and
+`manifest.webmanifest` make it installable; a new file the page needs goes in `FILES` in `sw.js`.
 
 Both engines use `brainplug/templates/viewer.html`. `scripts/build_web.py`
 copies it with bundled assets into `docs/app/viewer.tpl.html` and renders
