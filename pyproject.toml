@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brainplug"
-version = "0.6.2"
+version = "0.6.3"
 description = "A second brain for you and your AI assistants: a 3D map of everything you write and a memory they plug into. 100% local."
 readme = "README.md"
 license = "MIT"
@@ -35,9 +35,9 @@ dev = ["pytest"]
 
 [project.urls]
 Homepage = "https://brainplug.app/"
-Source = "https://github.com/juanmariarodriguez2-png/brainplug"
-Issues = "https://github.com/juanmariarodriguez2-png/brainplug/issues"
-Changelog = "https://github.com/juanmariarodriguez2-png/brainplug/blob/main/CHANGELOG.md"
+Source = "https://github.com/juanrde/brainplug"
+Issues = "https://github.com/juanrde/brainplug/issues"
+Changelog = "https://github.com/juanrde/brainplug/blob/main/CHANGELOG.md"
 
 [project.scripts]
 brainplug = "brainplug.__main__:main"

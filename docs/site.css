@@ -3,6 +3,7 @@
 :root {
   --black: #000; --ink: #f4f4f6; --soft: #c9c9d1; --mute: #8d8d96; --line: #232328;
   --spectrum: linear-gradient(90deg, #6f8cff 0%, #a77bff 22%, #ff6ad5 45%, #ff5d7a 62%, #ff8a3c 82%, #ffb62e 100%);
+  --flow: linear-gradient(90deg, #6f8cff 0%, #a77bff 11%, #ff6ad5 22.5%, #ff5d7a 31%, #ff8a3c 41%, #ffb62e 50%, #5fe08a 67%, #35d0f5 84%, #6f8cff 100%);
   --wide: 1180px; --text: 660px;
 }
 * { box-sizing: border-box; }
@@ -20,8 +21,13 @@ img { max-width: 100%; display: block; }
 /* A statement: one whole sentence in the gradient, never a single accented word. */
 .say { font-weight: 650; font-size: clamp(34px, 5.4vw, 76px); line-height: 1.04; letter-spacing: -0.035em; margin: 0; text-wrap: balance; }
 /* The gradient runs across each line of the sentence, whatever its length. */
-.say > span { background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent;
+.say > span, .tool > span { background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; padding-bottom: 0.14em; }
+/* The spectrum in motion, like RGB lights: --flow ends in the colour it starts with, so the loop has no seam. */
+@media (prefers-reduced-motion: no-preference) {
+  .spectrum, .say > span, .tool > span { background-image: var(--flow); background-size: 200% 100%; animation: flow 8s linear infinite; }
+}
+@keyframes flow { to { background-position: -200% 0; } }
 .say.small { font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.025em; }
 .lead { color: var(--soft); font-size: clamp(17px, 1.5vw, 20px); max-width: var(--text); margin: 22px 0 0; }
 .note { color: var(--mute); font-size: 14.5px; }

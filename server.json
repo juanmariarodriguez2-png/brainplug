@@ -1,20 +1,20 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.juanmariarodriguez2-png/brainplug",
+  "name": "io.github.juanrde/brainplug",
   "title": "Brainplug",
   "description": "A second brain your AI assistants share: your notes, chats and mail, and memories kept as Markdown.",
   "repository": {
-    "url": "https://github.com/juanmariarodriguez2-png/brainplug",
+    "url": "https://github.com/juanrde/brainplug",
     "source": "github"
   },
   "websiteUrl": "https://brainplug.app/",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "brainplug",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
