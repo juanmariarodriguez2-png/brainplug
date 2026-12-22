@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Brainplug as a desktop app.** A window of its own that remembers your files and folders, opens on
+  the brainplug you already have, updates it with one button and connects your assistants without a
+  terminal. `packaging/` builds a Windows installer with everything inside (no Python needed); from
+  the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
+
 ## 0.6.2 — 2026-12-22
 
 - **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not

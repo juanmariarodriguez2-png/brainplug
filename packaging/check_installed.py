@@ -27,6 +27,14 @@ def screen(path: Path) -> None:
     ImageGrab.grab().save(path)
 
 
+def answer_dialog(path: Path) -> None:
+    """Type a path in the Windows dialog that has just opened, and accept it."""
+    time.sleep(4)
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; "
+                    f"[System.Windows.Forms.SendKeys]::SendWait('{path}'); Start-Sleep 1; "
+                    "[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')"], check=True)
+
+
 def attach(p):
     """The page inside the app's window, through WebView2's own debugging port."""
     for _ in range(60):
@@ -46,9 +54,12 @@ def close(app: subprocess.Popen) -> None:
 
 def main(folder: Path, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp())
+    work = Path(tempfile.mkdtemp()).resolve()  # without the short names (RUNNER~1), which SendKeys would misread
     data, vault = work / "data", work / "Mis notas ñ"
     notes_folder(vault, 30)
+    more, copy = work / "More", work / "copy.html"
+    more.mkdir()
+    (more / "Garden.md").write_text("Tomatoes, beans and a plan for the vegetable garden this spring.", encoding="utf-8")
     env = {**os.environ, "BRAINPLUG_DATA": str(data), "BRAINPLUG_DEBUG_PORT": str(PORT)}
     exe = folder / "Brainplug.exe"
 
@@ -72,11 +83,25 @@ def main(folder: Path, out: Path) -> None:
         expect(page.locator("#inputs")).to_contain_text(str(vault), timeout=10000)
         print("a folder dropped on the window: added by its path")
 
+        page.click("#pickFolder")
+        answer_dialog(more)
+        try:
+            expect(page.locator("#inputs")).to_contain_text(str(more), timeout=15000)
+        finally:
+            screen(out / "1b-after-dialog.png")
+        print("a folder chosen in the Windows dialog: added")
+
         page.click("#go")
-        expect(page.locator("#when")).to_contain_text("30", timeout=120000)
+        expect(page.locator("#when")).to_contain_text("31", timeout=120000)
         expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=60000)
         time.sleep(4)
         screen(out / "2-map.png")
+
+        page.click("#save")
+        answer_dialog(copy)
+        expect(page.locator("#when")).to_contain_text(str(copy), timeout=15000)
+        assert copy.read_bytes() == (data / "brainplug.html").read_bytes()
+        print("a copy saved where the Windows dialog said")
 
         second = start()
         assert second.wait(60) == 0 and app.poll() is None, "a second start opened another window"
@@ -91,7 +116,7 @@ def main(folder: Path, out: Path) -> None:
         app = start()
         browser, page = attach(p)
         expect(page.locator("#map")).to_be_visible(timeout=30000)
-        expect(page.locator("#when")).to_contain_text("30")
+        expect(page.locator("#when")).to_contain_text("31")
         print("opened again: straight to the map")
         browser.close()
         close(app)
@@ -103,7 +128,7 @@ def main(folder: Path, out: Path) -> None:
     print(said)
     assert "✓ the server starts and answers" in said, "an assistant would get no answer"
     settings = json.loads((data / "settings.json").read_text(encoding="utf-8"))
-    assert settings["options"]["inputs"] == [str(vault)]
+    assert settings["options"]["inputs"] == [str(vault), str(more)]
 
 
 if __name__ == "__main__":

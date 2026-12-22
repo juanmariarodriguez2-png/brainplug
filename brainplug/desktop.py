@@ -302,8 +302,10 @@ def run() -> int:
     webview.settings["ALLOW_DOWNLOADS"] = True  # the share card's image; it asks where to save it
     if os.environ.get("BRAINPLUG_DEBUG_PORT"):  # lets the tests drive the real window
         webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["BRAINPLUG_DEBUG_PORT"])
+    screen = webview.screens[0] if webview.screens else None  # a small screen gets a window that fits in it
+    width, height = (min(1280, screen.width - 60), min(820, screen.height - 100)) if screen else (1280, 820)
     window = desk.window = webview.create_window(
-        "Brainplug", f"{url}/?t={desk.token}", width=1280, height=820, min_size=(720, 560),
+        "Brainplug", f"{url}/?t={desk.token}", width=max(720, width), height=max(560, height), min_size=(720, 560),
         background_color="#000000", text_select=True)
 
     def dropped(event: dict) -> None:
