@@ -12,6 +12,7 @@
     --bg: #000; --panel: rgba(0, 0, 0, 0.74); --line: rgba(255, 255, 255, 0.13);
     --text: #f4f4f6; --muted: #8d8d96; --accent: #a77bff;
     --spectrum: linear-gradient(90deg, #6f8cff 0%, #a77bff 22%, #ff6ad5 45%, #ff5d7a 62%, #ff8a3c 82%, #ffb62e 100%);
+    --flow: linear-gradient(90deg, #6f8cff 0%, #a77bff 11%, #ff6ad5 22.5%, #ff5d7a 31%, #ff8a3c 41%, #ffb62e 50%, #5fe08a 67%, #35d0f5 84%, #6f8cff 100%);
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
   .spectrum { background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -86,6 +87,11 @@
   .wrap { max-width: 1120px; margin: 0 auto; }
   .page h2 { font-size: 30px; line-height: 1.15; margin: 10px 0 6px; font-weight: 600; letter-spacing: -0.02em; width: fit-content; max-width: 100%;
     background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* The spectrum in motion, like RGB lights: --flow ends in the colour it starts with, so the loop has no seam. */
+  @media (prefers-reduced-motion: no-preference) {
+    .spectrum, .page h2 { background-image: var(--flow); background-size: 200% 100%; animation: flow 8s linear infinite; }
+  }
+  @keyframes flow { to { background-position: -200% 0; } }
   .page .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
   .ctl { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 0 0 14px; font-size: 12px; color: var(--muted); }
   .ctl label { display: flex; align-items: center; gap: 8px; }
