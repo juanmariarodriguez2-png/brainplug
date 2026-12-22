@@ -12,6 +12,8 @@ python -m pytest tests/browser -q
 * `test_web_app.py` opens `docs/app/`, adds one file of every supported format, builds the
   brain in the page and checks that the numbers match the Python package, that the result
   renders and that the page talks to no other server.
+* `test_local_app.py` opens `brainplug app`, takes away a file after it is chosen, drops one
+  that cannot be opened, and checks that each is named and the rest is built.
 * `test_extension.py` loads `extension/` into Chrome, types into stand-in pages served on
   the real addresses of ChatGPT, Claude, Gemini and Perplexity, and checks what is stored:
   only what you sent, nothing while paused, the same conversation id as the address bar.
