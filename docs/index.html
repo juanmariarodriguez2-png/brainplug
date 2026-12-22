@@ -39,21 +39,18 @@
   /* The launch look: bigger statements, a full-width live demo, the three tools as words, one closing line. */
   .hero { padding-top: clamp(40px, 8vw, 120px); }
   .hero .say { font-size: clamp(44px, 8.2vw, 112px); line-height: 1; }
-  .hero .say > span { background-size: 160% 100%; animation: drift 14s ease-in-out infinite alternate; }
-  @keyframes drift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
   .sub { font-weight: 600; font-size: clamp(22px, 2.5vw, 34px); letter-spacing: -0.025em; line-height: 1.15; margin: clamp(22px, 3vw, 36px) 0 0; color: var(--ink); }
   .stage { margin-top: clamp(48px, 7vw, 96px); width: 100vw; margin-left: calc(50% - 50vw); }
   .stage iframe { height: min(82vh, 860px); border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; }
   .stage figcaption { max-width: var(--wide); margin: 14px auto 0; padding: 0 28px; }
   .tools > li { padding: clamp(22px, 3vw, 38px) 0; align-items: center; grid-template-columns: minmax(200px, 380px) 1fr; }
   .tool { font-weight: 650; font-size: clamp(32px, 4.6vw, 62px); letter-spacing: -0.035em; line-height: 1; }
-  .tool > span { display: inline-block; background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 0.12em; }
+  .tool > span { display: inline-block; padding-bottom: 0.12em; }
   .close { padding-bottom: clamp(40px, 6vw, 80px); }
   .say.huge { font-size: clamp(56px, 12.5vw, 176px); line-height: 0.98; letter-spacing: -0.045em; }
   .rv { opacity: 0; transform: translateY(14px); transition: opacity 0.8s ease, transform 0.8s ease; }
   .rv.in { opacity: 1; transform: none; }
   @media (max-width: 720px) { .stage iframe { height: 72vh; } .stage figcaption { padding: 0 18px; } .tools > li { grid-template-columns: 1fr; gap: 10px; } }
-  @media (prefers-reduced-motion: reduce) { .hero .say > span { animation: none; background-size: 100% 100%; } }
 </style>
 </head>
 <body>
