@@ -254,6 +254,15 @@ def test_layouts_and_connections():
     assert {"rising", "fading", "dormant", "bridges", "cross", "deep", "year_ago"} <= set(payload["review"])
 
 
+def test_galaxy_is_filled_even_when_most_items_are_recent():
+    when = np.concatenate([np.linspace(0, 0.2, 10), np.linspace(0.97, 1, 290)])
+    labels = np.arange(300) % 7
+    xyz = brain.galaxy(labels, when, 7, np.random.default_rng(1))
+    radius = np.hypot(xyz[:, 0], xyz[:, 2])
+    assert radius[:10].max() < 0.7 and radius[-10:].min() > 1.5  # still oldest at the core, newest at the rim
+    assert (np.histogram(radius, bins=5, range=(0.45, 1.85))[0] > 25).all()
+
+
 def test_undated_items_do_not_distort_time():
     items = demo.generate(n=80)
     for item in items[:10]:
