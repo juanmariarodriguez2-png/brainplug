@@ -47,8 +47,9 @@ everything else there, and backs the file up first. `--print` shows what it woul
 
 **Claude Desktop** reads its settings only when it starts, and it keeps running after you close
 its window: quit it (on Windows, right-click its icon by the clock › Quit; on a Mac, ⌘Q) and
-open it again. It has to be the desktop app: claude.ai in a browser, even installed as an app
-from Chrome or Edge, cannot start programs on your computer. In a new chat, **+ › Connectors**
+open it again. The desktop app is what starts Brainplug: claude.ai in a browser, even installed
+as an app from Chrome or Edge, cannot, except in a chat linked to this computer while the desktop
+app is open here. In a new chat, **+ › Connectors**
 lists `brainplug` once it is running. Installed from the Microsoft Store, recent versions read
 their settings from `%LOCALAPPDATA%\Claude-Data\<package>`, not the file Settings › Developer ›
 Edit Config may open: `connect` writes the one the app reads, and `doctor` says which file it checked.
@@ -153,7 +154,7 @@ Only **your own words** go in. The AI's answers and other people's mail and mess
 out, so the map shows what you care about and not what you were told. Word and PDF files are
 the exception: they are read whole, so add the ones you wrote; Kindle highlights are the
 book's words that you chose to keep. PDFs found *inside* a folder are skipped unless you ask
-for them (`--pdf`).
+for them (`--pdf`, which `brainplug connect` takes too, so your assistants can read them).
 
 ## What you get
 

@@ -31,7 +31,8 @@ def test_a_file_that_cannot_be_read_does_not_stop_the_rest(tmp_path, chrome):
             page.click("#go")
             expect(page.locator("#done")).to_be_visible(timeout=60000)
             expect(page.locator("#sum")).to_contain_text("20 items")
-            expect(page.locator("#notes")).to_contain_text("1 file could not be read and was left out: Vault/Gone.md")
+            expect(page.locator("#notes")).to_contain_text("1 file could not be read and was left out")
+            expect(page.locator("#notes li")).to_have_text(["Vault/Gone.md"])
             server.shutdown()
             server.server_close()
             page.click("#go")
@@ -63,11 +64,39 @@ def test_a_dropped_file_that_cannot_be_opened_does_not_stop_the_rest(tmp_path, c
                 document.getElementById('drop').dispatchEvent(drop);
             }""", texts)
             expect(page.locator("#status")).to_contain_text("12 files ready")
-            expect(page.locator("#status")).to_contain_text("left out: Vault/Locked.md")
+            expect(page.locator("#status")).to_contain_text("1 file could not be read and was left out")
             page.click("#go")
             expect(page.locator("#done")).to_be_visible(timeout=60000)
             expect(page.locator("#sum")).to_contain_text("12 items")
-            expect(page.locator("#notes")).to_contain_text("1 file could not be read and was left out: Vault/Locked.md")
+            expect(page.locator("#notes")).to_contain_text("1 file could not be read and was left out")
+    finally:
+        server.shutdown()
+        server.server_close()
+        state.close()
+
+
+def test_every_file_left_out_is_named(tmp_path, chrome):
+    from playwright.sync_api import expect, sync_playwright
+
+    vault = tmp_path / "Vault"
+    notes_folder(vault, 20)
+    gone = [vault / f"Gone {n}.md" for n in range(8)]
+    for note in gone:
+        note.write_text("This note disappears after it is chosen.", encoding="utf-8")
+    server, state = app.start(port=8933)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            page = p.chromium.launch(executable_path=chrome).new_page(locale="es-ES")
+            page.goto(f"http://127.0.0.1:{server.server_address[1]}/?t={state.token}")
+            page.set_input_files("#inFolder", str(vault))
+            expect(page.locator("#status")).to_contain_text("28 archivos listos")
+            for note in gone:
+                note.unlink()
+            page.click("#go")
+            expect(page.locator("#done")).to_be_visible(timeout=60000)
+            expect(page.locator("#notes")).to_contain_text("No se pudieron leer 8 archivos")
+            assert sorted(page.locator("#notes li").all_inner_texts()) == [f"Vault/{note.name}" for note in gone]
     finally:
         server.shutdown()
         server.server_close()

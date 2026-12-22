@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.3 — 2026-12-22
+
+- **Every file left out is named.** `brainplug app` listed only the first five. And a PDF or Word file
+  that was locked, or not downloaded from the cloud yet, was left out of a folder without a word, in
+  every command: it is now named like the rest. A file given on its own no longer stops the others.
+- **No false alarm on Windows.** When Windows kept a temporary copy in use, `brainplug app` said that
+  Brainplug was not answering. It now starts with a new folder and goes on.
+- **Your assistants can read your PDFs.** `brainplug connect <vault> --pdf` includes the PDFs inside your
+  vault. It is off unless you ask, because they are often other people's writing.
+- `connect`, the README and the website say when claude.ai in a browser can use Brainplug: in a chat
+  linked to your computer, while the desktop app is open there.
+
 ## 0.6.2 — 2026-12-22
 
 - **One unreadable file no longer stops everything.** In `brainplug app`, a file the browser could not
