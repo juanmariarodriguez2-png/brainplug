@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The web app can be installed on a phone.** Open brainplug.app/app on the phone and add it to the
+  home screen: it gets its own icon and window, opens without a connection, and starts on the last map
+  you made there, which is kept on that device only and can be deleted from it. On Android, other apps
+  can share files with it, such as a chat exported from WhatsApp.
+
 ## 0.7.2 — 2026-12-22
 
 - **A search that finds your text and files.** Type in the box (or press `/`) and a list shows every item
