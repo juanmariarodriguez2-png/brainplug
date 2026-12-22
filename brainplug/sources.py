@@ -32,7 +32,9 @@ from __future__ import annotations
 
 import copy
 import email
+import functools
 import html
+import io
 import json
 import os
 import re
@@ -1388,7 +1390,7 @@ def parse_docx(path: Path, rel: Path) -> Item | None:
         with zipfile.ZipFile(path) as zf:
             xml = zf.read("word/document.xml").decode("utf-8", "ignore")
             core = zf.read("docProps/core.xml").decode("utf-8", "ignore") if "docProps/core.xml" in zf.namelist() else ""
-    except (zipfile.BadZipFile, KeyError, OSError):
+    except (zipfile.BadZipFile, KeyError):  # damaged; one that cannot be opened is named by the caller
         return None
     paragraphs = []
     for para in re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.S):
@@ -1409,13 +1411,18 @@ def parse_docx(path: Path, rel: Path) -> Item | None:
     )
 
 
-def parse_pdf(path: Path, rel: Path) -> Item | None:
+@functools.lru_cache(maxsize=2000)
+def _pdf_text(path: str, size: int, mtime: int) -> tuple[str, str, Any] | None:
+    """Title, text and date of a PDF. Reading one is slow, so while the memory server runs, a PDF
+    that has not changed is not read again each time a note does."""
     try:
         from pypdf import PdfReader
     except ImportError as err:  # pragma: no cover
         raise ValueError("Reading PDF files needs pypdf:  pip install pypdf") from err
+    with open(path, "rb") as fh:  # one that cannot be opened is named by the caller
+        data = io.BytesIO(fh.read())
     try:
-        reader = PdfReader(str(path))
+        reader = PdfReader(data)
         if reader.is_encrypted and not reader.decrypt(""):
             return None
         pages = [page.extract_text() or "" for page in reader.pages[:300]]
@@ -1427,10 +1434,19 @@ def parse_pdf(path: Path, rel: Path) -> Item | None:
     text = re.sub(r"\s+", " ", re.sub(r"https?://\S+", " ", " ".join(pages))).strip()
     if len(text.split()) < 3:
         return None  # scanned pages have no text layer
+    return title, text[:MAX_NOTE_BYTES], created
+
+
+def parse_pdf(path: Path, rel: Path) -> Item | None:
+    st = path.stat()
+    got = _pdf_text(str(path), st.st_size, st.st_mtime_ns)
+    if got is None:
+        return None
+    title, text, created = got
     return Item(
         id=f"pdf:{rel.as_posix()}", title=title or path.stem,
         created=(_real_date(created) if isinstance(created, datetime) else None) or _file_date(path),
-        source="pdf", kind="note", text=text[:MAX_NOTE_BYTES],
+        source="pdf", kind="note", text=text,
     )
 
 
@@ -1639,9 +1655,13 @@ class _Loader:
                 continue
             try:
                 items += self.file(path, rel, "obsidian" if is_vault else "notes", inside=True, hint=hint)
-            except OSError as err:  # locked by another program, or not downloaded from the cloud yet
-                self.notes.append(f"Could not read {rel.as_posix()}, so it was left out ({err.strerror or err}).")
+            except OSError as err:
+                self.unreadable(rel, err)
         return items
+
+    def unreadable(self, rel: Path, err: OSError) -> None:
+        """Locked by another program, or not downloaded from the cloud yet: named, and the rest goes on."""
+        self.notes.append(f"Could not read {rel.as_posix()}, so it was left out ({err.strerror or err}).")
 
     def file(self, path: Path, rel: Path, note_source: str = "notes", inside: bool = False,
              hint: str = "") -> list[Item]:
@@ -1775,7 +1795,10 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
             nested = [d for d in dirs if d != path.resolve() and d.is_relative_to(path.resolve())]
             found += loader.folder(path, skip=nested)
         else:
-            found += loader.file(path, Path(path.name))
+            try:
+                found += loader.file(path, Path(path.name))
+            except OSError as err:
+                loader.unreadable(Path(path.name), err)
     found += loader.whatsapp() + loader.telegram() + loader.discord() + loader.slack()
     items: dict[str, Item] = {}
     for item in found:
