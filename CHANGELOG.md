@@ -7,6 +7,18 @@
   you made there, which is kept on that device only and can be deleted from it. On Android, other apps
   can share files with it, such as a chat exported from WhatsApp.
 
+## 0.7.2 — 2026-12-22
+
+- **A search that finds your text and files.** Type in the box (or press `/`) and a list shows every item
+  with all your words: its title, the passage where they are, the app, the date and the file. Accents
+  and capitals do not matter. The dots of the results stay lit in the map.
+- **Open the original.** An item opens with its whole text, and with a button for where it lives: ChatGPT,
+  Claude, Obsidian, or the file itself. A Word, PDF or text file opens from a map saved on your computer;
+  elsewhere its path can be copied.
+- The map file now holds up to 20,000 characters of each item, so that search can read them, instead of
+  the first 180, and where your files are. `--private` leaves all of it out, and a note marked private
+  keeps only its first 180.
+
 ## 0.7.1 — 2026-12-22
 
 - **Several computers, one brain.** With `--share`, `connect`, `mcp` and the new `brainplug share`
