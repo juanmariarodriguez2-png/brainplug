@@ -5,7 +5,7 @@
 import * as brain from './brain.js';
 import { STOP_WORDS } from './stopwords.js';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 const PALETTE = ['#4cc9f0', '#f72585', '#b8f35a', '#ffb703', '#9d4edd', '#2ec4b6', '#ff6b6b', '#ffd6a5', '#80ffdb',
   '#c77dff', '#f15bb5', '#00bbf9', '#fee440', '#a0c4ff', '#ff9f1c', '#06d6a0'];
 const KINDS = ['chat', 'note', 'message'];
@@ -526,6 +526,30 @@ function localShape(Z, d, idx) {
   return out;
 }
 
+const EXCERPT = 180;
+const ITEM_TEXT = 20000, ALL_TEXT = 8000000;  // characters the file keeps for search, per item and in total
+const FILES = new Set(['obsidian', 'notes', 'memory', 'notion', 'word', 'pdf']);  // sources whose id is the path of a file
+const CHATS = { chatgpt: 'https://chatgpt.com/c/', claude: 'https://claude.ai/chat/' };
+const PRIVATE_TAGS = new Set(['private', 'privado', 'privada', 'brainplug/private']);
+
+/** Your words, for the search of the map. Null when the excerpt already holds them all, and for a note
+ *  marked private, which is found by its title and excerpt only. Same rule as analysis.search_text. */
+function searchText(it, limit) {
+  if (it.tags.some(t => PRIVATE_TAGS.has(t.toLowerCase()))) return null;
+  const text = it.text.split('\n').map(row => row.split(/\s+/).filter(Boolean).join(' ')).filter(Boolean).join('\n');
+  return text.length <= EXCERPT ? null : text.slice(0, limit);
+}
+
+/** The file an item came from, and what opens the original. Same rule as analysis.origin. */
+function origin(it) {
+  const at = it.id.indexOf(':'), source = it.id.slice(0, at);
+  let key = it.id.slice(at + 1);
+  if (it.device && key.endsWith(`@${it.device}`)) key = key.slice(0, -it.device.length - 1);  // a second note at the same path
+  if (at > 0 && FILES.has(source) && key) return [key.replace(/#\d+$/, ''), it.path || null];
+  if (Object.hasOwn(CHATS, source) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key)) return [null, CHATS[source] + key];
+  return [null, null];
+}
+
 const SIGNATURE = 12;  // words kept with a topic name, so it is recognised after the topic shifts a little
 
 // Names people saved (Brainplug/Topic names.md), matched by words: a name fits a topic when at least
@@ -606,10 +630,13 @@ export function analyse(items, options = {}) {
     round(0.7 + 1.6 * Math.log1p(it.words) / Math.log1p(maxWords), 2), round(when[i], 4), KINDS.indexOf(it.kind),
   ]);
   const own = isPrivate ? null : itemTerms(X, vocab);
+  const limit = Math.min(ITEM_TEXT, Math.floor(ALL_TEXT / n));
+  const from = items.map(it => (isPrivate ? [null, null] : origin(it)));
   const itemsOut = items.map((it, i) => ({
     t: isPrivate ? null : it.title, d: ymd(it.created), h: new Date(it.created).getHours(),
     n: it.size, p: stamps(it).length, w: it.words, k: labels[i], s: it.source,
-    x: isPrivate ? null : it.text.split(/\s+/).filter(Boolean).join(' ').slice(0, 180),
+    x: isPrivate ? null : it.text.split(/\s+/).filter(Boolean).join(' ').slice(0, EXCERPT),
+    b: isPrivate ? null : searchText(it, limit), f: from[i][0], l: from[i][1],
     tm: own ? own[i] : null, u: dated[i] ? 0 : 1,
   }));
 

@@ -58,6 +58,10 @@ def build(state: State, options: dict) -> dict:
     me = [a.strip() for a in str(options.get("me") or "").split(",") if a.strip()]
     notes: list[str] = []
     items = sources.load(inputs, me=me or None, pdf=bool(options.get("pdf")), notes=notes)
+    uploads = state.uploads.resolve()
+    for item in items:  # a temporary copy: it will be gone when someone tries to open it
+        if item.path and Path(item.path).is_relative_to(uploads):
+            item.path = ""
     from .pipeline import local_tz
     payload = analysis.analyse(
         items, tz=local_tz(), n_topics=int(options["topics"]) if options.get("topics") else None,

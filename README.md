@@ -199,7 +199,7 @@ for them (`--pdf`, which `brainplug connect` takes too, so your assistants can r
 | | |
 |---|---|
 | ![Brain](https://brainplug.app/img/brain.jpg) **Brain.** Each point is something you wrote, coloured by topic. Discs are AI chats, diamonds are notes and documents, rings are messages. | ![Galaxy](https://brainplug.app/img/galaxy.jpg) **Galaxy.** The same points as a spiral, topic by topic along its arms: old ideas at the core. Press play and it grows month by month. |
-| ![Connections](https://brainplug.app/img/detail.jpg) **Connections.** Open a point to read it and see what it relates to in your other apps. | ![Timeline](https://brainplug.app/img/timeline.jpg) **Timeline.** Everything in order, filtered by topic, app or search. |
+| ![Connections](https://brainplug.app/img/detail.jpg) **Search and connections.** Search your titles, text and files, open a result to read it whole, go to the original, and see what it relates to in your other apps. | ![Timeline](https://brainplug.app/img/timeline.jpg) **Timeline.** Everything in order, filtered by topic, app or search. |
 | ![Waves](https://brainplug.app/img/waves.jpg) **Waves.** How each interest rises and falls over time. | ![Tables](https://brainplug.app/img/tables.jpg) **Tables.** Cross any two things: topic by app, weekday by time of day. |
 | ![Review](https://brainplug.app/img/review.jpg) **Review.** What is growing, what you dropped, where topics meet, and a summary of you to paste into your AI. | ![Numbers](https://brainplug.app/img/numbers.jpg) **Numbers.** Words written, longest streak, the hours you write at. |
 
@@ -324,7 +324,9 @@ Drive, Dropbox, Obsidian Sync. Brainplug has no servers of its own.
   latest version number, to tell you when an update is out. Nothing about you is sent; set
   `BRAINPLUG_OFFLINE=1` to skip it. The memory server and everything else never go online
   (except `--notion`, which talks to api.notion.com when you ask for it).
-- **`--private`** keeps every title, excerpt and keyword out of the file. Topic names are
+- **The map is a file with your writing in it:** up to 20,000 characters of each item, so you can
+  search them, and where your files are on this computer. Share it only with `--private`.
+- **`--private`** keeps every title, text, file name and keyword out of the file. Topic names are
   still shown: check them and use `--rename` if one gives away too much.
 - **`--dataset`** writes your own words as JSON Lines with emails, links, phone numbers,
   IBANs, long numbers and @handles masked, and without titles or exact dates, in case you

@@ -150,7 +150,8 @@ def generate(n: int = 600, seed: int = 7, end: datetime | None = None,
             if other != topic and notes_by_topic[other]:
                 links.append(rng.choice(notes_by_topic[other]))
             text = ". ".join(sentence(spec, extra, 6, 11) for _ in range(rng.randint(2, 7)))
-            items.append(Item(f"demo-{i}", title, created, source, "note", text,
+            ending = {"word": "docx", "pdf": "pdf"}.get(source, "md")
+            items.append(Item(f"{source}:{topic.title()}/{title}.{ending}#{i}", title, created, source, "note", text,
                               links=links, tags=[topic]))
             notes_by_topic[topic].append(title)
         else:

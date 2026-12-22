@@ -74,6 +74,26 @@
   #detail .close { all: unset; cursor: pointer; float: right; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 6px; }
   #detail .meta, .muted { color: var(--muted); font-size: 12px; }
   #detail blockquote { margin: 10px 0; padding: 8px 10px; border-left: 2px solid var(--line); color: #c9c9d1; font-size: 12.5px; line-height: 1.45; }
+  #detail .text { max-height: 34vh; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+  mark { background: rgba(255, 182, 46, 0.28); color: #fff; border-radius: 3px; padding: 0 1px; }
+  .open { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  .open .where { width: 100%; overflow-wrap: anywhere; }
+  .open .btn { font-size: 12.5px; padding: 6px 12px; }
+  .btn.ghost { background: rgba(255, 255, 255, 0.11); color: var(--text); }
+  #found { position: fixed; right: 16px; top: 66px; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 150px); display: none;
+    flex-direction: column; z-index: 8; background: rgba(8, 8, 11, 0.95); }
+  #found.on { display: flex; }
+  #foundHead { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
+  #foundHead button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 99px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); }
+  #foundHead button.on { background: #f4f4f6; color: #000; }
+  #foundHead button:focus-visible { outline: 2px solid #a77bff; outline-offset: 2px; }
+  #foundList { overflow: auto; padding: 6px; }
+  .hit { display: grid; grid-template-columns: 10px 1fr; gap: 3px 10px; align-items: baseline; padding: 9px 8px; border-radius: 10px; cursor: pointer; }
+  .hit:hover, .hit.on { background: rgba(255, 255, 255, 0.08); }
+  .hit b { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .hit p { grid-column: 2; margin: 0; font-size: 12.5px; line-height: 1.45; color: #c9c9d1; overflow-wrap: anywhere; }
+  .hit small { grid-column: 2; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+  #foundList > .muted { padding: 10px 8px; margin: 0; }
   .rel { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; padding: 6px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
   .rel small { color: var(--muted); }
   #tip { position: fixed; pointer-events: none; z-index: 7; background: rgba(0, 0, 0, 0.94); border: 1px solid var(--line);
@@ -163,6 +183,7 @@
     #side { top: auto; bottom: 110px; left: 10px; right: 10px; width: auto; max-height: 34vh; display: none; }
     #side.on { display: block; }
     #sideToggle { display: block; position: fixed; left: 10px; bottom: 66px; z-index: 5; }
+    #found { top: 146px; right: 10px; width: calc(100% - 20px); max-height: calc(100% - 216px); }
     #detail { top: auto; bottom: 110px; left: 10px; right: 10px; width: auto; max-height: 42vh; }
     #bar { bottom: 10px; gap: 6px; padding: 5px 8px; }
     #cut { width: 110px; } #cutLabel, #synWrap, #synSep { display: none; }
@@ -182,13 +203,15 @@
   <div class="brand"><h1 id="title" class="spectrum"></h1><p id="subtitle"></p></div>
   <nav id="tabs"></nav>
   <div class="tools">
-    <input id="q" type="search" autocomplete="off">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-controls="foundList" aria-expanded="false">
     <select id="palette" aria-label="palette">
       <option value="spectrum">Spectrum</option><option value="aurora">Aurora</option><option value="lava">Lava</option>
       <option value="ocean">Ocean</option><option value="mono">Mono</option>
     </select>
   </div>
 </header>
+
+<aside id="found" class="panel"><div id="foundHead"></div><div id="foundList" role="listbox"></div></aside>
 
 <section class="view on" id="view-brain">
   <div id="scene"></div>
@@ -277,7 +300,10 @@ const L = {
     kinds: ['AI chat', 'note', 'message'], kindsPl: ['AI chats', 'notes & docs', 'messages'],
     hidden: 'Hidden (private mode)', nodate: 'no date', words: 'words', msgs: 'messages', sent: 'sent',
     related: 'Related', linked: 'linked', similar: 'similar', none: 'Nothing related found.',
-    privateNote: 'Private mode: titles and text are not in this file.', soFar: 'so far',
+    privateNote: 'Private mode: titles and text are not in this file.',
+    foundAll: 'All', foundKinds: ['Chats', 'Notes and files', 'Messages'], foundNone: 'Nothing found. Try fewer words.',
+    foundMore: n => `and ${n} more: add a word to narrow it down`, back: 'Results', openIn: s => `Open in ${s}`, openFile: 'Open file',
+    copyPath: 'Copy path', soFar: 'so far',
     tlTitle: 'Timeline', tlSub: 'Everything you wrote, newest first. Click an entry to find it in the brain.',
     showMore: 'Show more', noMatch: 'Nothing matches the current filters.',
     wvTitle: 'How your interests rise and fall', wvSub: 'Items per month for each topic.',
@@ -326,7 +352,10 @@ const L = {
     kinds: ['chat con IA', 'nota', 'mensaje'], kindsPl: ['chats con IA', 'notas y documentos', 'mensajes'],
     hidden: 'Oculto (modo privado)', nodate: 'sin fecha', words: 'palabras', msgs: 'mensajes', sent: 'enviados',
     related: 'Relacionado', linked: 'enlazado', similar: 'parecido', none: 'No hay nada relacionado.',
-    privateNote: 'Modo privado: los títulos y el texto no están en este archivo.', soFar: 'hasta aquí',
+    privateNote: 'Modo privado: los títulos y el texto no están en este archivo.',
+    foundAll: 'Todo', foundKinds: ['Chats', 'Notas y archivos', 'Mensajes'], foundNone: 'No hay nada. Pruebe con menos palabras.',
+    foundMore: n => `y ${n} más: añada una palabra para acotar`, back: 'Resultados', openIn: s => `Abrir en ${s}`, openFile: 'Abrir archivo',
+    copyPath: 'Copiar ruta', soFar: 'hasta aquí',
     tlTitle: 'Cronología', tlSub: 'Todo lo que has escrito, de lo más nuevo a lo más antiguo. Pulsa una entrada para verla en el cerebro.',
     showMore: 'Ver más', noMatch: 'Nada coincide con los filtros actuales.',
     wvTitle: 'Cómo suben y bajan tus intereses', wvSub: 'Elementos al mes de cada tema.',
@@ -396,7 +425,16 @@ const dotHtml = k => `<span class="dot" style="background:${col(k)};color:${col(
 
 /* ---------------------------------------------------------------- state */
 const S = { view: 'brain', focus: -1, off: new Set(), q: '', sel: -1, morph: 0, morphTo: 0, cut: 1, playing: false, syn: false };
-const hay = IT.map(it => `${it.t || ''} ${(it.tm || []).join(' ')} ${TP[it.k].name} ${srcName(it.s)}`.toLowerCase());
+/** Lower case and without accents, letter by letter, so a position in the result is the same position in the text. */
+const folded = new Map();
+const fold = s => s.replace(/[^\x00-\x7f]/g, c => {
+  if (!folded.has(c)) { const f = c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); folded.set(c, f.length === 1 ? f : c); }
+  return folded.get(c);
+}).toLowerCase();
+IT.forEach(it => ['t', 'x', 'b', 'f'].forEach(k => { if (it[k]) it[k] = it[k].normalize('NFC'); }));
+const body = i => IT[i].b || IT[i].x || '';
+let hay = null;  // [title, topic · words · source · file, text] of each item, made the first time you search
+const makeHay = () => IT.map((it, i) => [fold(it.t || ''), fold(`${(it.tm || []).join(' ')} ${TP[it.k].name} ${srcName(it.s)} ${it.f || ''}`), fold(body(i))]);
 const vis = new Uint8Array(IT.length).fill(1);
 const order = IT.map((_, i) => i).sort((a, b) => IT[b].d < IT[a].d ? -1 : IT[b].d > IT[a].d ? 1 : b - a);
 const adj = IT.map(() => []);
@@ -405,7 +443,7 @@ adj.forEach(list => list.sort((x, y) => y.kind - x.kind || y.w - x.w));
 
 $('title').innerHTML = esc(DATA.meta.title) + (DATA.meta.private ? `<span class="badge">${L.private}</span>` : '');
 $('subtitle').textContent = L.sub(fmt(N.items), N.first, N.last);
-$('q').placeholder = L.search;
+$('q').placeholder = L.search; $('q').setAttribute('aria-label', L.search);
 $('hTopics').textContent = L.topics; $('hSources').textContent = L.sources;
 $('hint').textContent = L.hint;
 $('sideToggle').textContent = L.topics;
@@ -441,7 +479,85 @@ function drawLegend() {
   }).join('');
   $('sources').querySelectorAll('.chip').forEach(el => el.onclick = () => { S.off.has(el.dataset.s) ? S.off.delete(el.dataset.s) : S.off.add(el.dataset.s); refilter(); });
 }
-$('q').addEventListener('input', e => { S.q = e.target.value.trim().toLowerCase(); refilter(); });
+
+/* --------------------------------------------------------------- search */
+const SHOWN = 60;
+const Q = { words: [], hits: [], score: new Map(), kind: -1, at: -1 };
+const starts = (text, w) => { const at = text.indexOf(w); return at >= 0 && (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])); };
+/** Every word must be somewhere in the item; the title counts most, then the topic and the file name, then the text. */
+function search(text) {
+  S.q = fold(text.normalize('NFC')).trim();
+  Q.words = [...new Set(S.q.split(/\s+/).filter(Boolean))];
+  Q.score.clear(); Q.at = -1;
+  if (!Q.words.length) return;
+  hay ||= makeHay();
+  hay.forEach(([title, about, words], i) => {
+    let score = 0;
+    for (const w of Q.words) {
+      const s = (title.includes(w) ? 6 + 4 * starts(title, w) : 0) + (about.includes(w) ? 2 : 0) + (words.includes(w) ? 2 + starts(words, w) : 0);
+      if (!s) return;
+      score += s;
+    }
+    if (Q.words.length > 1) score += title.includes(S.q) ? 12 : words.includes(S.q) ? 8 : 0;
+    Q.score.set(i, score);
+  });
+}
+/** Escaped text with the words you searched for marked. */
+function marked(text) {
+  const low = fold(text), spots = [];
+  for (const w of Q.words) for (let at = low.indexOf(w); at >= 0; at = low.indexOf(w, at + w.length)) spots.push([at, at + w.length]);
+  spots.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let out = '', end = 0;
+  for (const [a, b] of spots) if (a >= end) { out += `${esc(text.slice(end, a))}<mark>${esc(text.slice(a, b))}</mark>`; end = b; }
+  return out + esc(text.slice(end));
+}
+/** The part of the text where your words are. */
+function excerpt(i) {
+  const text = body(i), found = Q.words.map(w => hay[i][2].indexOf(w)).filter(at => at >= 0);
+  let from = Math.max(0, (found.length ? Math.min(...found) : 0) - 60);
+  if (from) from = text.indexOf(' ', from) + 1 || from;
+  const part = text.slice(from, from + 190);
+  return (from ? '…' : '') + marked(part) + (from + 190 < text.length ? '…' : '');
+}
+function drawFound(open = true) {
+  const box = $('found');
+  const all = [...Q.score.keys()].filter(i => vis[i]).sort((a, b) => Q.score.get(b) - Q.score.get(a) || (IT[b].d > IT[a].d ? 1 : -1));
+  const counts = KIND.map((_, k) => all.filter(i => P[i][9] === k).length);
+  if (Q.kind >= 0 && !counts[Q.kind]) Q.kind = -1;
+  Q.hits = Q.kind < 0 ? all : all.filter(i => P[i][9] === Q.kind);
+  const on = open && Q.words.length > 0;
+  box.classList.toggle('on', on);
+  $('q').setAttribute('aria-expanded', on);
+  if (!on) return;
+  const tab = (k, name, n) => (n || k < 0 ? `<button data-k="${k}" class="${Q.kind === k ? 'on' : ''}">${name} ${fmt(n)}</button>` : '');
+  $('foundHead').innerHTML = tab(-1, L.foundAll, all.length) + counts.map((n, k) => tab(k, L.foundKinds[k], n)).join('');
+  $('foundHead').querySelectorAll('button').forEach(b => { b.onclick = () => { Q.kind = +b.dataset.k; Q.at = -1; drawFound(); }; });
+  $('foundList').innerHTML = Q.hits.slice(0, SHOWN).map((i, n) => `<div class="hit${n === Q.at ? ' on' : ''}" role="option" data-i="${i}">
+    ${dotHtml(IT[i].k)}<b>${IT[i].t ? marked(IT[i].t) : itemTitle(i)}</b>${body(i) ? `<p>${excerpt(i)}</p>` : ''}
+    <small>${esc(srcName(IT[i].s))} · ${itemDate(i)}${IT[i].f ? ` · ${marked(IT[i].f)}` : ''}</small></div>`).join('')
+    + (Q.hits.length > SHOWN ? `<p class="muted">${L.foundMore(fmt(Q.hits.length - SHOWN))}</p>` : '')
+    + (Q.hits.length ? '' : `<p class="muted">${L.foundNone}</p>`);
+  $('foundList').scrollTop = 0;
+  $('foundList').querySelectorAll('.hit').forEach(h => { h.onclick = () => openHit(+h.dataset.i); });
+}
+function openHit(i) { drawFound(false); $('q').blur(); openItem(i); }
+$('q').addEventListener('input', e => { search(e.target.value); select(-1); refilter(); drawFound(); });
+$('q').addEventListener('focus', () => { if (Q.words.length) drawFound(); });
+$('q').addEventListener('keydown', e => {
+  const last = Math.min(Q.hits.length, SHOWN) - 1;
+  if (e.key === 'Escape') { if ($('found').classList.contains('on')) { e.preventDefault(); drawFound(false); } return; }
+  if (e.key === 'Enter' && last >= 0) return openHit(Q.hits[Math.max(0, Q.at)]);
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  Q.at = Math.max(0, Math.min(last, Q.at + (e.key === 'ArrowDown' ? 1 : -1)));
+  $('foundList').querySelectorAll('.hit').forEach((h, n) => { h.classList.toggle('on', n === Q.at); if (n === Q.at) h.scrollIntoView({ block: 'nearest' }); });
+});
+addEventListener('keydown', e => {
+  if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) {
+    e.preventDefault(); $('q').focus(); $('q').select();
+  }
+});
+addEventListener('pointerdown', e => { if (!e.target.closest?.('#found, #q')) $('found').classList.remove('on'); });
 $('palette').addEventListener('change', e => { pal = e.target.value; recolor(); });
 
 /* ---------------------------------------------------------------- three */
@@ -873,7 +989,7 @@ function refilter() {
   let n = 0;
   const a = ptCloud.geometry.attributes.alpha;
   for (let i = 0; i < IT.length; i++) {
-    vis[i] = (S.focus < 0 || IT[i].k === S.focus) && !S.off.has(IT[i].s) && (!S.q || hay[i].includes(S.q)) ? 1 : 0;
+    vis[i] = (S.focus < 0 || IT[i].k === S.focus) && !S.off.has(IT[i].s) && (!Q.words.length || Q.score.has(i)) ? 1 : 0;
     a.array[i] = vis[i] ? 0.95 : 0.05;
     n += vis[i];
   }
@@ -886,6 +1002,7 @@ function refilter() {
   drawLegend();
   drawSynapses();
   if (S.view === 'timeline') drawTimeline();
+  drawFound($('found').classList.contains('on'));
 }
 function recolor() {
   U.uPal.value = PALETTES[pal].map(c => new THREE.Color(c)); U.uFlow.value = flowColours();
@@ -976,6 +1093,24 @@ function hover() {
 }
 
 /* --------------------------------------------------------------- detail */
+const LONG = Math.min(20000, Math.floor(8000000 / IT.length));  // a text this long was cut to fit in the file (analysis.py)
+const fileUrl = path => 'file://' + (path.startsWith('/') ? '' : path.startsWith('\\\\') ? '' : '/')
+  + path.replace(/\\/g, '/').replace(/^\/\//, '').split('/').map((p, n) => (n === 0 && /^[A-Za-z]:$/.test(p) ? p : encodeURIComponent(p))).join('/');
+/** Where an item came from, and the buttons that open it there. */
+function original(i) {
+  const it = IT[i], link = it.l || '';
+  if (!it.f && !link) return '';
+  const web = /^(https|obsidian):\/\//.test(link);
+  const button = (href, name) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`;
+  let buttons = '';
+  if (web) buttons = button(link, L.openIn(srcName(it.s)));
+  else if (link) {
+    if (it.s === 'obsidian') buttons = button(`obsidian://open?path=${encodeURIComponent(link)}`, L.openIn('Obsidian'));
+    else if (location.protocol === 'file:') buttons = button(fileUrl(link), L.openFile);  // browsers allow it only from a page on your disk
+    buttons += `<button class="btn ghost" id="dCopy">${L.copyPath}</button>`;
+  }
+  return `<div class="open">${it.f ? `<span class="where muted">${esc(web || !link ? it.f : link)}</span>` : ''}${buttons}</div>`;
+}
 function select(i) {
   grow(S.sel, 1);
   S.sel = i;
@@ -990,22 +1125,29 @@ function select(i) {
   if (kindOf(i) === 'chat') stats.push(`${it.n} ${L.msgs}`);
   if (kindOf(i) === 'message') stats.push(`${it.n} ${L.sent}`);
   box.innerHTML = `<button class="close" aria-label="close">×</button>
+    ${Q.words.length ? `<span class="chip" id="dBack">← ${L.back} <span class="n">${fmt(Q.hits.length)}</span></span>` : ''}
     <span class="chip static"><span class="shape ${kindOf(i)}"></span>${esc(srcName(it.s))} · ${L.kinds[P[i][9]]}</span>
-    <h2>${itemTitle(i)}</h2>
+    <h2>${it.t ? marked(it.t) : itemTitle(i)}</h2>
     <div class="meta">${itemDate(i)} · ${stats.join(' · ')}</div>
     <div class="chips" style="margin:10px 0"><span class="chip" id="dTopic">${dotHtml(it.k)}${esc(TP[it.k].name)}</span>
       ${(it.tm || []).map(t => `<span class="chip static">${esc(t)}</span>`).join('')}</div>
-    ${it.x ? `<blockquote>${esc(it.x)}${it.x.length >= 180 ? '…' : ''}</blockquote>` : ''}
+    ${original(i)}
+    ${body(i) ? `<blockquote class="text">${marked(body(i))}${it.b ? (it.b.length >= LONG ? '…' : '') : it.x.length >= 180 ? '…' : ''}</blockquote>` : ''}
     ${DATA.meta.private ? `<p class="muted">${L.privateNote}</p>` : ''}
     <h3 style="margin-top:14px">${L.related}</h3>
     ${rel.length ? rel.map(r => `<div class="rel" data-j="${r.j}">${dotHtml(IT[r.j].k)}<span>${itemTitle(r.j)}<br><small>${esc(srcName(IT[r.j].s))} · ${itemDate(r.j)}</small></span>
       <small>${r.kind ? L.linked : Math.round(r.w * 100) + '% ' + L.similar}</small></div>`).join('') : `<p class="muted">${L.none}</p>`}`;
   box.classList.add('on');
   box.querySelector('.close').onclick = () => select(-1);
+  const hit = box.querySelector('.text mark');
+  if (hit) hit.closest('.text').scrollTop = hit.offsetTop - hit.closest('.text').offsetTop - 40;
+  if (box.querySelector('#dBack')) box.querySelector('#dBack').onclick = () => { select(-1); drawFound(); };
+  const copy = box.querySelector('#dCopy');
+  if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(it.l); copy.textContent = L.copied; } catch { getSelection().selectAllChildren(box.querySelector('.where')); } };
   box.querySelector('#dTopic').onclick = () => { S.focus = it.k; refilter(); };
   box.querySelectorAll('.rel').forEach(r => r.onclick = () => select(+r.dataset.j));
 }
-function openItem(i) { show('brain'); if (!vis[i]) { S.focus = -1; S.q = ''; $('q').value = ''; S.off.clear(); refilter(); } select(i); }
+function openItem(i) { show('brain'); if (!vis[i]) { S.focus = -1; $('q').value = ''; search(''); S.off.clear(); refilter(); } select(i); }
 
 /* ---------------------------------------------------- layout, time-lapse */
 document.querySelectorAll('#layout button').forEach(b => b.onclick = () => setLayout(+b.dataset.m));
@@ -1380,7 +1522,7 @@ setCut(1);
 frame();
 // small API used by the screenshot and test scripts
 window.__bp = {
-  ready: true, state: S, show, select, openItem, setLayout, setCut,
+  ready: true, state: S, show, select, openItem, setLayout, hits: () => Q.hits.slice(), fileUrl, setCut,
   scenery: () => ({ drawn: Math.floor(DUST * dustShare), total: DUST, on: dustCloud.visible, rgb: U.uRgb.value > 0 }),
   pause: () => { autoRotate = false; clearTimeout(idle); }, yaw: y => { yaw = y; },
   morph: m => { setLayout(m >= 0.5 ? 1 : 0); S.morph = S.morphTo = m; pitch = pitchTo = 0.18 + 1.02 * m; dist = distTo = camDist(m); gliding = false; },

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections import Counter
 from datetime import datetime, timedelta, tzinfo
@@ -306,6 +307,32 @@ def review(items: list[Item], labels: np.ndarray, dated: np.ndarray, k: int,
     }
 
 
+EXCERPT = 180
+ITEM_TEXT, ALL_TEXT = 20_000, 8_000_000  # characters the file keeps for search, per item and in total
+FILES = ("obsidian", "notes", "memory", "notion", "word", "pdf")  # sources whose id is the path of a file
+CHATS = {"chatgpt": "https://chatgpt.com/c/", "claude": "https://claude.ai/chat/"}
+_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def search_text(item: Item, limit: int) -> str | None:
+    """Your words, for the search of the map. None when the excerpt already holds them all, and for
+    a note marked private, which is found by its title and excerpt only."""
+    text = "\n".join(line for line in (" ".join(row.split()) for row in item.text.split("\n")) if line)
+    return None if item.private or len(text) <= EXCERPT else text[:limit]
+
+
+def origin(item: Item) -> tuple[str | None, str | None]:
+    """The file an item came from, and what opens the original: its path here or its web address."""
+    source, _, key = item.id.partition(":")
+    if source in FILES and key:
+        if item.device:  # a second note at the same path carries its computer's name
+            key = key.removesuffix(f"@{item.device}")
+        return re.sub(r"#\d+$", "", key), item.path or None
+    if source in CHATS and _UUID.fullmatch(key):
+        return None, CHATS[source] + key
+    return None, None
+
+
 SIGNATURE = 12  # words kept with a topic name, so it is recognised after the topic shifts a little
 
 
@@ -409,13 +436,16 @@ def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = 
 
     own_terms = [None] * n if private else item_terms(X, vocab)
     items_out = []
+    limit = min(ITEM_TEXT, ALL_TEXT // n)
     for i, it in enumerate(items):
         local = it.created.astimezone(tz)
+        file, link = (None, None) if private else origin(it)
         items_out.append({
             "t": None if private else it.title,
             "d": local.strftime("%Y-%m-%d"), "h": local.hour,
             "n": it.size, "p": len(_stamps(it)), "w": it.words, "k": int(labels[i]), "s": it.source,
-            "x": None if private else " ".join(it.text.split())[:180],
+            "x": None if private else " ".join(it.text.split())[:EXCERPT],
+            "b": None if private else search_text(it, limit), "f": file, "l": link,
             "tm": own_terms[i], "u": 0 if dated[i] else 1,
         })
 
