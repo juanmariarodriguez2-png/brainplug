@@ -31,6 +31,24 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             page.goto(f"{url}/?t={desk.token}")
             page.click("#go")
             expect(page.locator("#status")).to_contain_text("Añade antes")
+            settings = vault / ".claude.json"  # picked by mistake, as happened on a real computer
+            settings.write_text('{"projects": {}}', encoding="utf-8")
+            notes = [str(p) for p in sorted(vault.glob("*.md"))]
+            desk.pick = lambda kind: [str(settings)]
+            page.click("#pickFiles")
+            page.click("#go")
+            expect(page.locator("#status")).to_contain_text("no reconoce ese archivo")
+            desk.pick = lambda kind: notes[:5]
+            page.click("#pickFiles")
+            page.click("#go")
+            expect(page.locator("#when")).to_contain_text("5 elementos", timeout=60000)
+            page.click("#tab-files")
+            expect(page.locator("#status")).to_contain_text("Se ha dejado fuera .claude.json")
+            expect(page.locator("#inputs > div")).to_have_count(7)  # the six, and the folder they came from
+            page.click("text=Usar la carpeta")
+            expect(page.locator("#inputs > div")).to_have_count(1)
+            page.click("#inputs .x")
+            desk.pick = lambda kind: [str(vault)]
             page.click("#pickFolder")
             expect(page.locator("#inputs")).to_contain_text(str(vault))
             page.click("#go")
@@ -46,7 +64,7 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
 
             vault.rename(tmp_path / "Moved")
             page.click("#update")
-            expect(page.locator("#status")).to_contain_text("Not found")
+            expect(page.locator("#status")).to_contain_text("No se encuentra")
             page.click("#tab-map")
             expect(page.locator("#map")).to_be_visible()
             page.click("#tab-ai")

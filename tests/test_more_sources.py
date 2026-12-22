@@ -300,3 +300,18 @@ def test_javascript_reads_them_like_python(more, tmp_path, case):
         got_parts, want_parts = got.pop("parts"), want.pop("parts")
         assert len(got_parts) == len(want_parts) and all(abs(a - b) < 1 for a, b in zip(got_parts, want_parts)), key
         assert got == want
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_javascript_leaves_out_a_file_it_does_not_know_like_python(tmp_path):
+    settings, broken, note = tmp_path / ".claude.json", tmp_path / "broken.json", tmp_path / "Note.md"
+    settings.write_text('{"projects": {}}', encoding="utf-8")
+    broken.write_text("{", encoding="utf-8")
+    note.write_text("The vegetable garden needs water twice a week in summer.", encoding="utf-8")
+    notes: list[str] = []
+    assert len(sources.load([settings, broken, note], notes=notes)) == 1
+    run = [NODE, str(ROOT / "tests" / "js" / "load_items.mjs"), "[]"]
+    done = subprocess.run([*run, str(settings), str(broken), str(note)], check=True, capture_output=True,
+                          encoding="utf-8", timeout=60)
+    assert json.loads(done.stdout)["notes"] == notes and len(json.loads(done.stdout)["items"]) == 1
+    assert subprocess.run([*run, str(settings)], capture_output=True, timeout=60).returncode != 0

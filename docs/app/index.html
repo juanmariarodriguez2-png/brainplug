@@ -228,6 +228,7 @@ const TXT = {
     noteTg: who => `Telegram chats were skipped because it is not clear which sender is you. Type your name under Options › Who you are (seen in the chats: ${who}).`,
     noteSlack: 'The Slack channels were skipped: a Slack export holds everyone’s messages. Type your Slack email, or your name as it shows in Slack, under Options › Who you are.',
     notePdf: name => `The PDF ${name} could not be read.`,
+    noteUnknown: name => `${name} was left out: it is not an export or a note Brainplug knows.`,
     back: 'Back', download: 'Download the HTML', resNote: 'The file works offline. It contains your text unless you used private mode.',
     resDemo: 'This is an example with invented data.',
     expSay: 'Where to find your files in each app.',
@@ -288,6 +289,7 @@ const TXT = {
     noteTg: who => `Los chats de Telegram se han saltado porque no está claro qué remitente eres tú. Escribe tu nombre en Opciones › Quién eres (en los chats aparecen: ${who}).`,
     noteSlack: 'Los canales de Slack se han saltado: una exportación de Slack trae los mensajes de todos. Escribe tu correo de Slack, o tu nombre tal como sale en Slack, en Opciones › Quién eres.',
     notePdf: name => `No se ha podido leer el PDF ${name}.`,
+    noteUnknown: name => `${name} se ha dejado fuera: no es una exportación ni una nota que Brainplug conozca.`,
     back: 'Volver', download: 'Descargar el HTML', resNote: 'El archivo funciona sin conexión. Contiene tu texto, salvo que uses el modo privado.',
     resDemo: 'Esto es un ejemplo con datos inventados.',
     expSay: 'Dónde están tus archivos en cada app.',
@@ -529,6 +531,8 @@ function showNotes(notes) {
     const wa = /^WhatsApp:.*\(seen: (.*)\)\.$/.exec(n);
     const tg = /^Telegram: unsure:.*\(seen: (.*)\)\.$/.exec(n);
     const pdf = /^PDF: could not read (.*) \(/.exec(n);
+    const unknown = /^Not an export or a note.*?: (.*)$/.exec(n);
+    if (unknown) return T.noteUnknown(esc(unknown[1]));
     if (/^Slack: an export holds everyone/.test(n)) return T.noteSlack;
     return wa ? T.noteWa(esc(wa[1])) : tg ? T.noteTg(esc(tg[1])) : pdf ? T.notePdf(esc(pdf[1])) : esc(n);
   });

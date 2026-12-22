@@ -50,7 +50,7 @@
   label.check { display: flex !important; align-items: center; gap: 9px; font-size: 14.5px; color: var(--soft); margin: 18px 0 0; }
   .opts label.check { margin: 0; grid-column: 1 / -1; }
   .check input { accent-color: #a77bff; width: 16px; height: 16px; flex: none; }
-  .status { margin: 18px 0 0; min-height: 21px; font-size: 15px; color: var(--soft); overflow-wrap: anywhere; }
+  .status { margin: 18px 0 0; min-height: 21px; font-size: 15px; color: var(--soft); overflow-wrap: anywhere; white-space: pre-line; }
   .status.err { color: #ff8a9a; } .status.note { color: #ffb62e; }
 </style>
 </head>
@@ -78,7 +78,7 @@
       <b data-t="drop"></b>
       <span class="muted" data-t="kinds"></span>
       <div class="rowb">
-        <button class="btn ghost" id="pickFolder" data-t="pickFolder"></button>
+        <button class="btn" id="pickFolder" data-t="pickFolder"></button>
         <button class="btn ghost" id="pickFiles" data-t="pickFiles"></button>
       </div>
     </div>
@@ -118,11 +118,12 @@ const T = ES ? {
   map: 'Mi brainplug', files: 'Archivos', ai: 'Asistentes', update: 'Actualizar', save: 'Guardar una copia',
   filesTitle: '¿De qué está hecho tu brainplug?', filesLead: 'Elige tus carpetas y archivos. Se leen donde están y Brainplug los recuerda para la próxima vez.',
   drop: 'Suelta aquí tus archivos o carpetas', kinds: 'Tu carpeta de notas u Obsidian, o el archivo tal cual te lo da ChatGPT, Claude, Notion, Google Takeout, Gmail, WhatsApp, Telegram, Slack… También Word y PDF.',
-  pickFolder: 'Elegir carpeta', pickFiles: 'Elegir archivos', remove: 'Quitar', add: 'Añadir', suggested: 'Tu bóveda de Obsidian',
+  pickFolder: 'Elegir carpeta', pickFiles: 'Elegir archivos sueltos', remove: 'Quitar', add: 'Añadir', suggested: 'Tu bóveda de Obsidian',
+  whole: p => `Mejor la carpeta entera, con todas sus notas y lo que añadas después: ${p}`, useWhole: 'Usar la carpeta',
   sessions: 'Leer también lo que he escrito en Claude Code, Codex, Gemini CLI y LM Studio en este ordenador',
   more: 'Más opciones', title: 'Título', lang: 'Idioma del mapa', topics: 'Número de temas',
   me: 'Quién eres: tu correo (Gmail) y tu nombre tal como sale en WhatsApp, separados por comas. Opcional.',
-  pdf: 'Leer también los PDF que haya dentro de las carpetas', private: 'Modo privado: no guardar títulos ni texto en el mapa (para compartirlo)',
+  pdf: 'Leer también los PDF que haya dentro de las carpetas', private: 'Modo privado: el mapa no guarda títulos ni texto, así que no podrás leer tus notas en él. Solo para compartirlo.',
   create: 'Crear mi brainplug', again: 'Guardar y actualizar', working: 'Leyendo y analizando… (los buzones grandes pueden tardar unos minutos)',
   local: 'Todo se procesa en este ordenador. No se sube nada a internet.', none: 'Añade antes un archivo o una carpeta.',
   gone: 'Brainplug ha dejado de responder. Cierra la ventana y vuelve a abrirlo.',
@@ -137,11 +138,12 @@ const T = ES ? {
   map: 'My brainplug', files: 'Files', ai: 'Assistants', update: 'Update', save: 'Save a copy',
   filesTitle: 'What is your brainplug made of?', filesLead: 'Choose your folders and files. They are read where they are, and Brainplug remembers them for next time.',
   drop: 'Drop your files or folders here', kinds: 'Your notes folder or Obsidian vault, or the file as ChatGPT, Claude, Notion, Google Takeout, Gmail, WhatsApp, Telegram, Slack… gives it. Word and PDF too.',
-  pickFolder: 'Choose a folder', pickFiles: 'Choose files', remove: 'Remove', add: 'Add', suggested: 'Your Obsidian vault',
+  pickFolder: 'Choose a folder', pickFiles: 'Choose single files', remove: 'Remove', add: 'Add', suggested: 'Your Obsidian vault',
+  whole: p => `Better the whole folder, with all its notes and the ones you add later: ${p}`, useWhole: 'Use the folder',
   sessions: 'Also read what I typed in Claude Code, Codex, Gemini CLI and LM Studio on this computer',
   more: 'More options', title: 'Title', lang: 'Map language', topics: 'Number of topics',
   me: 'Who you are: your email (Gmail) and your name as it appears in WhatsApp, separated by commas. Optional.',
-  pdf: 'Also read the PDFs inside folders', private: 'Private mode: keep titles and text out of the map (safe to share)',
+  pdf: 'Also read the PDFs inside folders', private: 'Private mode: the map keeps no titles or text, so you cannot read your notes in it. Only for sharing it.',
   create: 'Build my brainplug', again: 'Save and update', working: 'Reading and analysing… (large mailboxes can take a few minutes)',
   local: 'Everything is processed on this computer. Nothing is uploaded.', none: 'Add a file or folder first.',
   gone: 'Brainplug is not answering any more. Close the window and open it again.',
@@ -165,8 +167,26 @@ async function ask(path, body = {}) {
   try {
     answer = await (await fetch(path, { method: 'POST', headers: { 'X-Brainplug-Token': TOKEN }, body: JSON.stringify(body) })).json();
   } catch { throw new Error(T.gone); }
-  if (!answer.ok) throw new Error(answer.error);
+  if (!answer.ok) throw new Error(local(answer.error));
   return answer;
+}
+// what the engine says, which is in English, for a page in Spanish
+const SAID = [
+  [/^Unknown JSON|^Expecting value|^File is not a zip|^Not a ZIP|codec can't decode/, () => 'Brainplug no reconoce ese archivo: no es una exportación ni una nota. Quítalo de la lista, o elige la carpeta entera.'],
+  [/^Not an export or a note.*?: (.*)$/, f => `Se ha dejado fuera ${f}: no es una exportación ni una nota que Brainplug conozca.`],
+  [/^Could not read (.*), so it was left out/, f => `Se ha dejado fuera ${f}: no se pudo leer. Suele estar abierto en otro programa o sin descargar de la nube.`],
+  [/^Not found: (.*)$/, f => f ? `No se encuentra ${f}. Si está en un disco externo o en la nube, conéctalo; si ya no existe, quítalo de la lista.` : 'No se encuentra.'],
+  [/^Need at least 3 items/, () => 'Hacen falta al menos 3 notas, chats o documentos para crear el mapa. Añade más, o elige la carpeta entera.'],
+  [/^Add at least one/, () => T.none], [/already being built/, () => 'Ya se está creando tu brainplug.'],
+  [/^Choose a folder for/, () => T.noVault],
+  [/^ZIP: skipped (.*) \(/, f => `Se ha saltado ${f}, dentro de un ZIP: está dañado o es demasiado grande.`],
+  [/^(WhatsApp|Telegram): unsure.*\(seen: (.*)\)\.$/, (app, seen) => `${app}: no se sabe quién eres, así que esos chats se han saltado. Escribe tu nombre tal como sale allí en Más opciones › Quién eres (aparecen: ${seen}).`],
+  [/^(WhatsApp|Telegram): kept the messages written by (.*) \(detected/, (app, me) => `${app}: se han leído los mensajes de ${me}. Si no eres tú, escribe tu nombre en Más opciones › Quién eres.`],
+  [/^Slack: an export holds/, () => 'Slack: esos canales se han saltado. Escribe tu correo o tu nombre de Slack en Más opciones › Quién eres.'],
+];
+function local(text) {
+  if (ES) for (const [form, words] of SAID) { const m = form.exec(text); if (m) return words(...m.slice(1)); }
+  return text;
 }
 function say(id, text, kind = '') { $(id).className = 'status ' + kind; $(id).textContent = text; }
 function row(text, ...side) {
@@ -184,9 +204,17 @@ function show(name) {
   if (name === 'ai') listAssistants();
 }
 
+const inside = (path, folder) => path.startsWith(folder.replace(/[\\/]+$/, '') + (folder.includes('\\') ? '\\' : '/'));
+function wholeFolder(folder) { inputs = inputs.filter(p => !inside(p, folder)); addPaths([folder]); }
 function listInputs() {
-  $('inputs').replaceChildren(...inputs.map(p => row(p, link(T.remove, () => { inputs = inputs.filter(q => q !== p); listInputs(); }))),
-    ...(state.suggested || []).filter(p => !inputs.includes(p)).map(p => row(`${T.suggested}: ${p}`, link(T.add, () => addPaths([p])))));
+  // several notes picked one by one from the same folder: the folder is what they meant
+  const from = new Map();
+  for (const p of inputs) if (/\.(md|markdown|txt)$/i.test(p)) { const f = p.replace(/[\\/][^\\/]*$/, ''); from.set(f, (from.get(f) || 0) + 1); }
+  const folders = [...from].filter(([f, n]) => f && n > 1 && !inputs.includes(f)).map(([f]) => f);
+  $('inputs').replaceChildren(...folders.map(f => row(T.whole(f), link(T.useWhole, () => wholeFolder(f)))),
+    ...inputs.map(p => row(p, link(T.remove, () => { inputs = inputs.filter(q => q !== p); listInputs(); }))),
+    ...(state.suggested || []).filter(p => !inputs.includes(p) && !folders.includes(p))
+      .map(p => row(`${T.suggested}: ${p}`, link(T.add, () => wholeFolder(p)))));
 }
 function addPaths(paths) {  // also called by the window, with what was dropped on it
   inputs = [...new Set([...inputs, ...paths])];
@@ -208,7 +236,7 @@ function apply(next, open) {
     $('when').textContent = T.when(state.items.toLocaleString(), new Date(state.built).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
     $('map').src = '/map?t=' + MAP + '&v=' + encodeURIComponent(state.built);
   }
-  say('status', state.built ? state.notes.join(' ') : '', 'note');
+  say('status', state.built ? state.notes.map(local).join('\n') : '', 'note');
   if (open) show(state.built ? 'map' : 'files');
 }
 

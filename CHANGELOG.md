@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A file Brainplug does not know no longer stops the rest**, such as an app's settings picked by
+  mistake among your notes: it is left out and named. On the website too.
 - **Brainplug as a desktop app.** A window of its own that remembers your files and folders, opens on
   the brainplug you already have, updates it with one button and connects your assistants without a
   terminal. `packaging/` builds a Windows installer with everything inside (no Python needed); from

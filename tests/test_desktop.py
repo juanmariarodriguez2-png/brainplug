@@ -141,3 +141,20 @@ def test_the_installed_app_gives_assistants_its_own_command_line(monkeypatch, tm
     command, args = connect.server_command(None, sessions=True)
     assert command == str(tmp_path / ("brainplug-cli.exe" if os.name == "nt" else "brainplug-cli"))
     assert args == ["mcp", "--sessions"]  # no "-m brainplug": it is not Python
+
+
+def test_a_file_it_does_not_know_does_not_stop_the_rest(desk, vault, tmp_path):
+    """Claude Code's settings, picked by mistake among the notes; inside the vault they are not even read."""
+    settings = vault / ".claude.json"
+    settings.write_text(json.dumps({"oauthAccount": {"emailAddress": "hidden@example.com"}, "projects": {}}), encoding="utf-8")
+    broken = tmp_path / "broken.zip"
+    broken.write_bytes(b"not a zip")
+    picked = [str(p) for p in sorted(vault.glob("*.md"))]
+    state = desk.build({"inputs": [str(settings), str(broken), *picked]})
+    assert state["items"] == 20
+    assert [n.rsplit(": ", 1)[-1] for n in state["notes"]] == [".claude.json", "broken.zip"]
+    state = desk.build({"inputs": [str(vault)]})
+    assert state["items"] == 20 and state["notes"] == []
+    assert "hidden@example.com" not in (desk.folder / desktop.MAP).read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown JSON"):  # nothing else to go on with: say what is wrong
+        desk.build({"inputs": [str(settings)]})
