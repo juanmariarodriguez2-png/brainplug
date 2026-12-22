@@ -88,7 +88,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install ".[desktop]" "pyinstaller==6.22.3" pillow
+      - run: pip install --prefer-binary ".[desktop]" "pyinstaller==6.22.3" pillow
       - run: pyinstaller --noconfirm packaging/brainplug.spec
       - name: Build the disk image
         run: |

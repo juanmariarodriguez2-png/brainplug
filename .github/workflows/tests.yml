@@ -33,7 +33,8 @@ jobs:
         # so phone times (WhatsApp) and ZIP file times would be read in different zones
         if: runner.os == 'Windows'
         run: tzutil /s "Romance Standard Time"
-      - run: pip install -e ".[dev]"
+      # some packages no longer come built for Intel Macs: take the newest that does, instead of compiling it
+      - run: pip install --prefer-binary -e ".[dev]"
       # Python package, plus the check that the browser engine (docs/app/engine) gives the same numbers
       - run: python -m pytest -q
       - run: python -m brainplug demo -o out/demo.html
