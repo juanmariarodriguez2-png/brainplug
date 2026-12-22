@@ -36,9 +36,9 @@ dev = ["pytest"]
 
 [project.urls]
 Homepage = "https://brainplug.app/"
-Source = "https://github.com/juanmariarodriguez2-png/brainplug"
-Issues = "https://github.com/juanmariarodriguez2-png/brainplug/issues"
-Changelog = "https://github.com/juanmariarodriguez2-png/brainplug/blob/main/CHANGELOG.md"
+Source = "https://github.com/juanrde/brainplug"
+Issues = "https://github.com/juanrde/brainplug/issues"
+Changelog = "https://github.com/juanrde/brainplug/blob/main/CHANGELOG.md"
 
 [project.scripts]
 brainplug = "brainplug.__main__:main"

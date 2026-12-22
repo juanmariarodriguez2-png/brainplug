@@ -1,9 +1,15 @@
-:root { --spectrum: linear-gradient(90deg, #6f8cff 0%, #a77bff 22%, #ff6ad5 45%, #ff5d7a 62%, #ff8a3c 82%, #ffb62e 100%); }
+:root { --spectrum: linear-gradient(90deg, #6f8cff 0%, #a77bff 22%, #ff6ad5 45%, #ff5d7a 62%, #ff8a3c 82%, #ffb62e 100%);
+  --flow: linear-gradient(90deg, #6f8cff 0%, #a77bff 11%, #ff6ad5 22.5%, #ff5d7a 31%, #ff8a3c 41%, #ffb62e 50%, #5fe08a 67%, #35d0f5 84%, #6f8cff 100%); }
 * { box-sizing: border-box; }
 body { margin: 0; width: 330px; padding: 20px 20px 16px; background: #000; color: #f4f4f6;
   font: 400 14px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
 h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.12; font-weight: 600; letter-spacing: -0.025em; width: fit-content;
   background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* The spectrum in motion, like RGB lights: --flow ends in the colour it starts with, so the loop has no seam. */
+@media (prefers-reduced-motion: no-preference) {
+  h1 { background-image: var(--flow); background-size: 200% 100%; animation: flow 8s linear infinite; }
+}
+@keyframes flow { to { background-position: -200% 0; } }
 p { margin: 0; color: #8d8d96; font-size: 13px; }
 ul { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid #232328; }
 li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #232328; }
