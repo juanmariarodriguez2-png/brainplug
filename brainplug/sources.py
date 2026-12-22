@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 NOTE_SUFFIXES = {".md", ".markdown", ".txt"}
+DOCUMENTS = {*NOTE_SUFFIXES, ".docx", ".pdf"}  # one file, one item: the map can open them
 SKIP_DIRS = {"node_modules", "templates", "Templates", "__MACOSX"}
 MAX_NOTE_BYTES = 400_000
 MAX_ZIP_DEPTH = 4  # the top-level ZIP is depth 1
@@ -78,6 +79,7 @@ class Item:
     tags: list[str] = field(default_factory=list)
     dated: bool = True  # False when the source carries no real date
     msgs: list[str] = field(default_factory=list)  # chats: each message you wrote, in step with parts
+    path: str = ""  # where the file is on this computer; empty for anything read out of an export or a ZIP
     modified: datetime | None = None  # notes and documents: when the file was last saved
     device: str = ""  # the computer it was read on, when several share a folder (devices.py)
 
@@ -1770,6 +1772,14 @@ class _Loader:
 
     def file(self, path: Path, rel: Path, note_source: str = "notes", inside: bool = False,
              hint: str = "") -> list[Item]:
+        items = self._file(path, rel, note_source, inside, hint)
+        if path.suffix.lower() in DOCUMENTS and not getattr(self, "_zip_depth", 0):
+            for item in items:
+                if item.kind == "note" and item.source != "kindle":
+                    item.path = str(path.resolve())
+        return items
+
+    def _file(self, path: Path, rel: Path, note_source: str, inside: bool, hint: str) -> list[Item]:
         suffix = path.suffix.lower()
         if suffix == ".json":
             return self.json(path, rel, strict=not inside) if (not inside or _wanted_json(rel.as_posix())) else []
@@ -1947,6 +1957,10 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
             _add_device_item(items, item)
     if computers:
         _drop_copies(items, rules)
+        here = {i.text: i.path for i in also or [] if i.path}
+        for item in items.values():  # the copy that was kept may be another computer's: this one has the file too
+            if item.kind == "note" and not item.path:
+                item.path = here.get(item.text, "")
     kept = sorted((mask_secrets(i) for i in items.values() if not rules.leaves_out(i)), key=lambda i: i.created)
     return kept
 

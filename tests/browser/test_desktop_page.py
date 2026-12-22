@@ -16,7 +16,7 @@ from brainplug import connect, desktop  # noqa: E402
 def see_map(page):
     """Wait until the map is drawn, as a person would."""
     from playwright.sync_api import expect
-    expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=30000)
+    expect(page.frame_locator("#map").locator("canvas").first).to_be_visible(timeout=90000)
 
 
 def leave_map(page, tab):

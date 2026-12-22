@@ -277,6 +277,7 @@ def test_private_mode_hides_titles_and_text(tmp_path):
     items = demo.generate(n=80)
     payload = analysis.analyse(items, TZ, private=True)
     assert all(i["t"] is None and i["x"] is None and i["tm"] is None for i in payload["items"])
+    assert all(i["b"] is None and i["f"] is None and i["l"] is None for i in payload["items"])
     assert payload["numbers"]["longest"]["title"] is None
     page = render(payload, tmp_path / "p.html").read_text(encoding="utf-8")
     assert all(f'"t":"{i.title}"' not in page for i in items[:20])

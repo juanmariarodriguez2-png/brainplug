@@ -1275,11 +1275,15 @@ async function loadFile(file, rel, ctx, { noteSource = 'notes', inside = false, 
 
 async function loadFolder(files, ctx, hint = '') {
   const isVault = files.some(f => ('/' + f.path).includes('/.obsidian/'));
+  // a vault folder dropped here has the name Obsidian knows it by, so its notes can be opened there
+  const vault = !ctx.zipDepth && files.some(f => f.path.startsWith('.obsidian/')) ? hint : '';
   const out = [];
   for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     if (hiddenPath(file.path)) continue;
     try {
-      out.push(...await loadFile(file, file.path, ctx, { noteSource: isVault ? 'obsidian' : 'notes', inside: true, hint }));
+      const got = await loadFile(file, file.path, ctx, { noteSource: isVault ? 'obsidian' : 'notes', inside: true, hint });
+      if (vault) got.filter(i => i.source === 'obsidian').forEach(i => { i.path = `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(file.path)}`; });
+      out.push(...got);
     } catch (err) { if (!(err instanceof ZipSkip)) throw err; }
   }
   return out;
