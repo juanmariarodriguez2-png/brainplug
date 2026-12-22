@@ -27,12 +27,13 @@ def screen(path: Path) -> None:
     ImageGrab.grab().save(path)
 
 
-def answer_dialog(path: Path) -> None:
-    """Type a path in the Windows dialog that has just opened, and accept it."""
+def answer_dialog(path: Path, enters: int = 1) -> None:
+    """Type a path in the Windows dialog that has just opened, and accept it. Choosing a folder takes
+    two Enters: the first one only goes into it."""
     time.sleep(4)
     subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; "
-                    f"[System.Windows.Forms.SendKeys]::SendWait('{path}'); Start-Sleep 1; "
-                    "[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')"], check=True)
+                    f"[System.Windows.Forms.SendKeys]::SendWait('{path}'); "
+                    + "Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); " * enters], check=True)
 
 
 def attach(p):
@@ -84,7 +85,7 @@ def main(folder: Path, out: Path) -> None:
         print("a folder dropped on the window: added by its path")
 
         page.click("#pickFolder")
-        answer_dialog(more)
+        answer_dialog(more, enters=2)
         try:
             expect(page.locator("#inputs")).to_contain_text(str(more), timeout=15000)
         finally:
