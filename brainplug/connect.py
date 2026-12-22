@@ -111,10 +111,11 @@ def clients() -> list[Client]:
 
 
 def server_command(vault: str | Path | None, inputs: list[str] | None = None,
-                   sessions: bool = False) -> tuple[str, list[str]]:
+                   sessions: bool = False, pdf: bool = False) -> tuple[str, list[str]]:
     """The absolute command that starts this Brainplug's MCP server."""
     args = ["mcp"] + (["--brain", str(Path(vault).expanduser().resolve())] if vault else [])
-    args += [str(Path(p).expanduser().resolve()) for p in inputs or []] + (["--sessions"] if sessions else [])
+    args += [str(Path(p).expanduser().resolve()) for p in inputs or []]
+    args += (["--sessions"] if sessions else []) + (["--pdf"] if pdf else [])
     exe = shutil.which(NAME)
     temporary = exe and re.search(r"[\\/](?:uv[\\/]archive-|\.cache[\\/]uv[\\/]|pipx[\\/]\.cache)", exe)
     if exe and not temporary:
@@ -212,7 +213,7 @@ def connect_one(client: Client, command: str, args: list[str], dry: bool = False
 
 
 def connect(vault: str | Path | None, inputs: list[str] | None = None, only: list[str] | None = None,
-            sessions: bool = False, dry: bool = False, say=print) -> int:
+            sessions: bool = False, dry: bool = False, pdf: bool = False, say=print) -> int:
     if vault is None:
         known = obsidian_vaults()
         if not known:
@@ -225,7 +226,7 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
         return 2
     if not dry:
         memory.init(vault)
-    command, args = server_command(vault, inputs, sessions)
+    command, args = server_command(vault, inputs, sessions, pdf)
     say(f"Brainplug {__version__} will start as:\n  {command} {' '.join(args)}\n")
     wanted = [c for c in clients() if not only or c.key in only]
     unknown = sorted(set(only or []) - {c.key for c in clients()})
@@ -254,8 +255,11 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
         if desktop:
             say(f"  Claude Desktop keeps running when you close its window: "
                 f"{_QUIT.get(sys.platform, 'quit it from its menu')}, then open it again.\n"
-                "  It has to be the desktop app: claude.ai in a browser, even installed as an app,\n"
-                "  cannot start programs on your computer. In a new chat, + › Connectors lists brainplug.")
+                "  The desktop app is what starts Brainplug: claude.ai in a browser cannot, except in a chat\n"
+                "  linked to this computer while the desktop app is open here.\n"
+                "  In a new chat, + › Connectors lists brainplug.")
+        if pdf:
+            say("  The first start reads your PDFs, which can take a few minutes.")
         say("Then ask, for example:")
         say("  " + "\n  ".join(FIRST_QUESTIONS))
         say(f"\nCheck it any time with: brainplug doctor \"{vault}\"")
@@ -420,6 +424,7 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
     check(ok, f"the server starts and answers: {said}" if ok else "the server starts and answers", said)
     say("Assistants:")
     found = [c for c in clients() if c.found()]
+    pdfs = False
     for client in found:
         if client.key == "claude-code" and shutil.which("claude"):
             listed = _run(["claude", "mcp", "get", NAME])
@@ -438,6 +443,7 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
             check(False, f"{name} has Brainplug", f'brainplug connect "{vault}" --only {client.key}')
             continue
         cmd, cmd_args = got
+        pdfs |= "--pdf" in cmd_args
         exists = bool(cmd) and (Path(cmd).exists() or bool(shutil.which(cmd)))
         same_vault = str(vault.resolve()) in [str(Path(a).expanduser()) for a in cmd_args] if cmd_args else False
         check(exists, f"{name}: the command exists ({cmd or 'none'})", f'brainplug connect "{vault}" --only {client.key}')
@@ -445,6 +451,8 @@ def doctor(vault: str | Path | None = None, say=print) -> int:
             say(f"  ! {name} uses another vault: {' '.join(cmd_args)}")
     if not found:
         say("  (no assistant found on this computer)")
+    if pdfs:
+        say("  Your assistants read the PDFs in your vault too; the count above leaves them out.")
     say("  " + access.summary(brain=str(vault.resolve())))
     say("All good." if not problems else f"{problems} thing(s) to fix, listed above.")
     return 0 if not problems else 1

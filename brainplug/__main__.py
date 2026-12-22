@@ -165,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--only", help="comma-separated: claude-desktop, claude-code, cursor, codex, windsurf, gemini, vscode, lmstudio")
     c.add_argument("--sessions", action="store_true",
                    help="also read your Claude Code, Codex, Gemini CLI and LM Studio chats")
+    c.add_argument("--pdf", action="store_true",
+                   help="also read the PDFs inside your vault, which are often other people's writing")
     c.add_argument("--print", dest="dry", action="store_true", help="show what would change, and change nothing")
 
     dr = sub.add_parser("doctor", help="check that your brain answers and your assistants are connected")
@@ -180,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "connect":
         from .connect import connect
         only = [s.strip() for s in (args.only or "").split(",") if s.strip()] or None
-        return connect(args.vault, args.inputs, only=only, sessions=args.sessions, dry=args.dry)
+        return connect(args.vault, args.inputs, only=only, sessions=args.sessions, dry=args.dry, pdf=args.pdf)
     if args.cmd == "doctor":
         from .connect import doctor
         return doctor(args.vault)
