@@ -11,6 +11,8 @@
   vault. It is off unless you ask, because they are often other people's writing.
 - `connect`, the README and the website say when claude.ai in a browser can use Brainplug: in a chat
   linked to your computer, while the desktop app is open there.
+- **Coloured text that moves**, like RGB lights, on the website, in the app, in the map and in the
+  extension. It stays still if your system asks for reduced motion.
 - The repository is now github.com/juanrde/brainplug, and the MCP Registry lists Brainplug as
   `io.github.juanrde/brainplug`. The package on PyPI and its commands keep their names.
 
