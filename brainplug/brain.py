@@ -1,8 +1,9 @@
 """Geometry for the brain-shaped point cloud.
 
 Coordinates: x = left/right, y = up, z = front (+) / back (-).
-The shape is built from a few ellipsoids (hemispheres, temporal lobes,
-cerebellum) plus a curved brainstem and spinal cord.
+The items sit inside a few ellipsoids (hemispheres and temporal lobes) and the messages
+along a curved spinal cord. The viewer (templates/viewer.html) draws the cortex, the
+cerebellum and the cord around them.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ TEMPORAL = [
     (np.array([-0.50, -0.22, 0.18]), np.array([0.30, 0.30, 0.55])),
     (np.array([0.50, -0.22, 0.18]), np.array([0.30, 0.30, 0.55])),
 ]
-CEREBELLUM = (np.array([0.0, -0.40, -0.62]), np.array([0.52, 0.24, 0.32]))
 
 # Brainstem + spinal cord as a polyline with a radius per vertex.
 SPINE_PATH = np.array([
@@ -53,57 +53,6 @@ def sample_cerebrum(n: int, rng: np.random.Generator) -> np.ndarray:
         cand = rng.uniform(lo, hi, size=(n * 3, 3))
         out.append(cand[inside_cerebrum(cand)])
     return np.vstack(out)[:n]
-
-
-def _folds(d: np.ndarray, freq: float) -> np.ndarray:
-    """Cheap pseudo-noise used to fake gyri and sulci on the surface."""
-    x, y, z = d[:, 0], d[:, 1], d[:, 2]
-    return (np.sin(freq * x + 2.1 * np.sin(1.7 * freq * z))
-            * np.sin(freq * 0.9 * y + 1.3 * np.cos(1.3 * freq * x))
-            + 0.5 * np.sin(freq * 1.9 * z + 0.7 * y))
-
-
-def _ellipsoid_surface(n: int, center, radii, rng, freq=9.0, depth=0.05):
-    d = rng.normal(size=(n, 3))
-    d /= np.linalg.norm(d, axis=1, keepdims=True)
-    f = _folds(d, freq)
-    # Keep mostly the ridges so the folds read as lines, not noise.
-    keep = f > -0.15
-    d, f = d[keep], f[keep]
-    return center + d * radii * (1.0 + depth * f)[:, None]
-
-
-def shell(n: int = 15000, seed: int = 3) -> np.ndarray:
-    """Decorative outline of the brain: surface points with fake folds."""
-    rng = np.random.default_rng(seed)
-    parts = []
-    for c, r in HEMISPHERES:
-        pts = _ellipsoid_surface(int(n * 0.36), c, r, rng)
-        # Longitudinal fissure: leave a gap between the hemispheres on top.
-        pts = pts[~((np.abs(pts[:, 0]) < 0.05) & (pts[:, 1] > -0.1))]
-        # Only keep the outer side of each hemisphere.
-        pts = pts[np.sign(pts[:, 0]) == np.sign(c[0])]
-        parts.append(pts)
-    for c, r in TEMPORAL:
-        pts = _ellipsoid_surface(int(n * 0.08), c, r, rng, freq=11.0)
-        parts.append(pts[~inside_cerebrum_excluding(pts, (c, r))])
-    c, r = CEREBELLUM
-    d = rng.normal(size=(int(n * 0.12), 3))
-    d /= np.linalg.norm(d, axis=1, keepdims=True)
-    folia = 1.0 + 0.06 * np.sin(38 * d[:, 1])  # horizontal stripes
-    cer = c + d * r * folia[:, None]
-    parts.append(cer[~inside_cerebrum(cer)])
-    parts.append(spine_points(int(n * 0.06), rng, jitter=1.0))
-    return np.vstack(parts)
-
-
-def inside_cerebrum_excluding(p: np.ndarray, skip) -> np.ndarray:
-    mask = np.zeros(len(p), dtype=bool)
-    for c, r in CEREBRUM:
-        if c is skip[0]:
-            continue
-        mask |= _in_ellipsoid(p, c, r)
-    return mask
 
 
 def spine_curve(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -159,26 +108,32 @@ def place_cluster(anchor: np.ndarray, local: np.ndarray, radius: float,
 # galaxy layout: the same points, arranged as a spiral galaxy
 # --------------------------------------------------------------------------- #
 GALAXY_RADIUS = 1.9
+# Like the Milky Way: a central bar, and arms that wind out from it. The viewer draws the same
+# spiral around the items (templates/viewer.html).
+ARMS, WIND, BAR = 4, 4.2, 0.5
 
 
 def galaxy(labels: np.ndarray, when: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
-    """One spiral arm per topic. ``when`` is 0..1 (oldest..newest): old ideas sit
-    near the core and new ones at the rim, so the galaxy grows outwards in time."""
+    """Topics side by side in the arms of a barred spiral, old ideas near the bar and new ones
+    at the rim. The radius follows the order of the dates (``when``), not the time between
+    them, so a record written mostly this month still fills the whole galaxy."""
     n = len(labels)
-    rho = 0.42 + (GALAXY_RADIUS - 0.42) * np.asarray(when) ** 0.8
-    arm = 2 * np.pi * np.asarray(labels) / max(1, k)
-    angle = arm + 1.75 * rho + rng.normal(scale=0.13, size=n)
-    rho = rho + rng.normal(scale=0.035 + 0.03 * rho, size=n)
-    y = rng.normal(scale=0.05, size=n) * (1.25 - 0.4 * rho / GALAXY_RADIUS)
+    labels = np.asarray(labels)
+    order = np.argsort(np.argsort(when, kind="stable"), kind="stable")
+    rho = BAR + (GALAXY_RADIUS - BAR) * ((order + 0.5) / max(1, n)) ** 0.8
+    rho = rho + rng.normal(scale=0.012 + 0.012 * rho, size=n)
+    lanes = int(np.ceil(k / ARMS))  # each arm carries every fourth topic, each in its own lane
+    lane = (labels // ARMS - (lanes - 1) / 2) * 0.66 / max(1, lanes)
+    angle = 2 * np.pi * (labels % ARMS) / ARMS + lane + rng.normal(scale=0.12, size=n)
+    angle -= WIND * np.log(rho / BAR)
+    y = rng.normal(scale=0.035, size=n) * (1.25 - 0.4 * rho / GALAXY_RADIUS)
     return np.column_stack([rho * np.cos(angle), y, rho * np.sin(angle)])
 
 
 def galaxy_core(when: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """The bright core of the galaxy: every message you wrote, oldest in the centre."""
+    """The bright bar of the galaxy: every message you wrote, oldest in the centre."""
     n = len(when)
     d = rng.normal(size=(n, 3))
     d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
-    r = (0.04 + 0.27 * np.asarray(when) ** 0.6) * rng.random(n) ** 0.35
-    pts = d * r[:, None]
-    pts[:, 1] *= 0.55
-    return pts
+    r = (0.08 + 0.38 * np.asarray(when) ** 0.6) * rng.random(n) ** 0.35
+    return d * r[:, None] * [1.0, 0.25, 0.32]

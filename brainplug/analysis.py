@@ -456,5 +456,4 @@ def analyse(items: list[Item], tz: tzinfo | None = None, n_topics: int | None = 
         "months": months,
         "waves": waves.tolist(),
         "review": review(items, labels, dated, k, edges, topic_bridges(Z, labels, k), tz),
-        "shell": [round(float(v), 3) for v in brain.shell(seed=3 + seed).ravel()],
     }

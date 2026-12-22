@@ -79,7 +79,6 @@ def test_javascript_engine_matches_python(tmp_path):
     assert set(js) == set(py) and set(js["review"]) == set(py["review"])
     assert len(js["topics"]) == len(py["topics"]) == 9
     assert all(len(p) == 10 for p in js["points"]) and all(len(s) == 8 for s in js["spine"])
-    assert len(js["shell"]) % 3 == 0 and abs(len(js["shell"]) - len(py["shell"])) < 1500
     assert [sum(col) for col in zip(*js["waves"])] == [sum(col) for col in zip(*py["waves"])]
     assert any(kind == 1 for *_, kind in js["edges"]) and len(js["edges"]) > 200
 
