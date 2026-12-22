@@ -69,6 +69,11 @@ computer, so it works with assistants that can start one. It has been used end t
 Codex (context, recall, remember); the read-only tools are marked as such, so assistants
 can run them without asking each time.
 
+**Updating.** `uv tool upgrade brainplug`. On Windows, "Access is denied (os error 5)" means an
+assistant still has Brainplug running: quit your assistants (Claude Desktop from its icon by the
+clock, and any open Claude Code, Cursor or Codex) and run it again. If one is hard to find, this
+closes only Brainplug: `Get-Process | Where-Object { $_.Path -like "*\uv\tools\brainplug\*" } | Stop-Process`.
+
 ### What you can say to your assistant
 
 | You say | What happens |
@@ -124,6 +129,39 @@ How it behaves:
 - What an assistant reads through these tools is sent to the AI model it runs on, like
   anything else you show it.
 
+### Several computers, a phone and a tablet
+
+Your files are on different disks, so an assistant on one computer does not know what is on
+the other. Choose a folder that all your computers see (Google Drive, iCloud, Dropbox,
+OneDrive, Syncthing, or a USB stick) and connect each computer to it with `--share`:
+
+```bash
+brainplug connect "G:/My Drive/Brain" ~/Documents/MyVault --sessions --share    # on each computer, with its own files
+brainplug share "G:/My Drive/Brain" ~/Documents/MyVault --sessions              # or once, without connecting an assistant
+```
+
+- With Google Drive, install Google Drive for desktop on each computer; the folder is under
+  `G:\My Drive` on Windows (the name follows your language, e.g. `G:\Mi unidad`).
+- Each computer reads its own files and writes what it found into that folder, in a file of
+  its own (`Brainplug/Devices`), so two computers never write the same one. Every computer
+  reads them all, and `brainplug doctor` lists them.
+- **Each thing counts once.** The same chat is merged, a note edited on one computer is kept
+  in its newest version, and a copy in another folder is dropped. Different notes with the
+  same path are both kept. What you delete on a computer goes the next time it is read.
+- **Memories** are saved in the shared folder, so every computer has them. If you already have
+  a `Brainplug` folder in your vault, copy it into the shared folder first and rename the old
+  one to `.Brainplug-old`: folders that start with a dot are not read.
+- **On a phone or a tablet** no local program can run, so the same text is also written as
+  plain files (`Brainplug/Readable`). In Claude, connect the service that syncs the folder
+  (for Google Drive: claude.ai › Customize › Connectors › Google Drive) and add this to your
+  personal preferences, so every chat knows: *"What I have written is in my Google Drive, in
+  Brain/Brainplug/Readable, by computer, app and year. Search there before asking me for
+  background."* Claude searches those files; `recall`, topics and the map need a computer.
+- **This is off unless you add `--share`.** Brainplug itself still sends nothing, but the
+  service that syncs the folder keeps a copy of your writing there. Private notes and what you
+  left out are never written to it, and keys are masked. To stop, run `connect` without
+  `--share` and delete that computer's file and folder.
+
 ## What it reads
 
 | Source | What to give it | What is kept |
@@ -167,7 +205,7 @@ for them (`--pdf`, which `brainplug connect` takes too, so your assistants can r
 
 The result is one HTML file that opens offline, in English or Spanish.
 
-## Three ways to use it
+## Four ways to use it
 
 ### 1. In the browser, with nothing to install
 
@@ -179,7 +217,29 @@ wifi off before you add your files, and you can download the result.
 For exports of more than about a gigabyte, use the Python version: a browser tab runs out of
 memory before Python does.
 
-### 2. On your computer
+### 2. The desktop app
+
+A program like any other, with a window of its own and everything inside: no Python, no terminal, no
+browser. It remembers your files and folders, opens on the brainplug you already have, updates it with
+one button and connects your assistants.
+
+| Your computer | Download |
+|---|---|
+| Windows 10 or 11 | [Brainplug-Setup.exe](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Setup.exe) |
+| Mac with an Apple chip (M1 or later) | [Brainplug-Mac-Apple.dmg](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Apple.dmg) |
+| Mac with an Intel chip | [Brainplug-Mac-Intel.dmg](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Mac-Intel.dmg) |
+| Linux (x86-64) | [Brainplug-Linux.AppImage](https://github.com/juanrde/brainplug/releases/latest/download/Brainplug-Linux.AppImage) |
+
+The installers are not signed yet, so the first time your computer asks whether you trust them:
+
+- **Windows** says "Windows protected your PC": press More info › Run anyway.
+- **Mac**: drag Brainplug to Applications and open it. When macOS says it cannot verify it, go to
+  System Settings › Privacy & Security and press Open Anyway.
+- **Linux**: make the file executable (Properties › Permissions, or `chmod +x`) and open it.
+
+Each release lists the SHA-256 of every file in `SHA256SUMS.txt`.
+
+### 3. From the terminal
 
 Needs Python 3.10 or later. Works on Windows, macOS and Linux.
 
@@ -213,7 +273,7 @@ brainplug build chatgpt-export.zip claude-export.zip takeout.zip ~/Documents/MyV
 | `--dataset FILE` | Also save your words as a redacted JSON Lines file (see Privacy) |
 | `--title`, `--lang en\|es`, `--tz` | Page title, language and time zone |
 
-### 3. Kept up to date while you write
+### 4. Kept up to date while you write
 
 **The extension** (`extension/`) keeps a copy of what you type into ChatGPT, Claude, Gemini,
 Copilot and Perplexity, in that browser's own storage. It recognises a sent message by what
@@ -266,6 +326,9 @@ Drive, Dropbox, Obsidian Sync. Brainplug has no servers of its own.
 - **Nothing is uploaded.** No account, no server, no tracking. The web app fetches its own
   files when it opens and then works offline (a browser test builds a brain with the network
   switched off); the result embeds three.js, the font and your data.
+- **`--share`**, which you turn on yourself, writes what this computer read into a folder your
+  computers share. If a cloud service syncs that folder, it keeps a copy. Private notes and
+  what you left out are not written.
 - **The memory server** keeps its index in this computer's cache folder (`~/Library/Caches/brainplug`,
   `%LOCALAPPDATA%\brainplug` or `~/.cache/brainplug`); delete it any time, or use `--no-cache`.
   `--sessions` reads the coding agents' logs where they are, keeping only what you typed.
@@ -329,6 +392,7 @@ brainplug/            the Python package
 ├── brain.py           brain and galaxy geometry
 ├── pipeline.py        files → HTML in one call
 ├── sync.py            brainplug.json and --watch
+├── devices.py         several computers through a shared folder (--share)
 ├── memory.py          the notes assistants save (Brainplug/Memory, About me.md, Excluded.md)
 ├── agent.py           the MCP server: context, recall, remember…
 ├── access.py          the access log: what each assistant read (brainplug log)

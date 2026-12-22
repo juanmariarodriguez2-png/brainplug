@@ -6,8 +6,17 @@
   mistake among your notes: it is left out and named. On the website too.
 - **Brainplug as a desktop app.** A window of its own that remembers your files and folders, opens on
   the brainplug you already have, updates it with one button and connects your assistants without a
-  terminal. `packaging/` builds a Windows installer with everything inside (no Python needed); from
-  the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
+  terminal. Installers for Windows, Mac and Linux, with everything inside (no Python needed), come with
+  each release; from the Python package it is `pip install "brainplug[desktop]"` and `brainplug desktop`.
+
+## 0.7.1 — 2026-12-22
+
+- **Several computers, one brain.** With `--share`, `connect`, `mcp` and the new `brainplug share`
+  write what each computer read into a folder they all see (Google Drive, iCloud, a USB stick…)
+  and read what the others wrote, each thing once: chats are merged, an edited note is kept in
+  its newest version, copies are dropped. The same text is also written as plain files a phone
+  can read through Claude's connector to that service. Off by default; private notes and what
+  you left out are never written there. The web app reads such a folder too.
 
 ## 0.7.0 — 2026-12-22
 

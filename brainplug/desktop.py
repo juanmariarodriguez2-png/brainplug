@@ -163,7 +163,8 @@ class Desk:
         o = self.options()
         memory.init(folder, o.lang)
         extra = [p for p in o.inputs if Path(p).exists() and Path(p).resolve() != folder.resolve()]
-        command, args = assistants.server_command(folder, extra, o.sessions, o.pdf)
+        share, device = self._shared(folder)
+        command, args = assistants.server_command(folder, extra, o.sessions, o.pdf, share, device)
         args += [a for me in o.me for a in ("--me", me)]
         done = []
         for client in assistants.clients():
@@ -171,6 +172,20 @@ class Desk:
                 state = assistants.connect_one(client, command, [*args, "--client", client.name])
                 done.append({"name": client.name, "connected": state in ("added", "updated", "unchanged"), "state": state})
         return {"ok": True, "vault": str(folder), "found": done}
+
+    @staticmethod
+    def _shared(folder: Path) -> tuple[bool, str]:
+        """Whether an assistant here already shares this folder with other computers (`connect --share`),
+        and under which name: connecting again must not switch that off."""
+        for client in assistants.clients():
+            if not client.found():
+                continue
+            entry = _claude_code_entry() if client.key == "claude-code" else assistants._registered(client)
+            args = entry[1] if entry else []
+            after = lambda flag: args[args.index(flag) + 1] if flag in args[:-1] else ""  # noqa: B023, E731
+            if "--share" in args and after("--brain") and Path(after("--brain")).resolve() == folder.resolve():
+                return True, after("--device")
+        return False, ""
 
     # --------------------------------------------------------- the window
     def pick(self, kind: str) -> list[str]:

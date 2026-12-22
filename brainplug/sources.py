@@ -78,6 +78,8 @@ class Item:
     tags: list[str] = field(default_factory=list)
     dated: bool = True  # False when the source carries no real date
     msgs: list[str] = field(default_factory=list)  # chats: each message you wrote, in step with parts
+    modified: datetime | None = None  # notes and documents: when the file was last saved
+    device: str = ""  # the computer it was read on, when several share a folder (devices.py)
 
     @property
     def words(self) -> int:
@@ -321,7 +323,7 @@ def _meta_date(meta: dict) -> datetime | None:
 
 # Notes Brainplug wrote itself (--vault) are a copy of things already read, so they are
 # skipped; the memory folder and "About me" are read as the source "memory".
-_GENERATED = re.compile(r"(?:^|/)Brainplug/(?:Items/|Topics/|Brainplug\.md$|Excluded\.md$|Topic names\.md$)")
+_GENERATED = re.compile(r"(?:^|/)Brainplug/(?:Items/|Topics/|Readable/|Brainplug\.md$|Excluded\.md$|Topic names\.md$)")
 _MEMORY = re.compile(r"(?:^|/)Brainplug/(?:Memory/|About me\.md$)")
 
 
@@ -768,6 +770,99 @@ def parse_capture(data: dict) -> list[Item]:
 
 class UnknownFile(ValueError):
     """A file that is none of the exports Brainplug reads."""
+
+
+# --------------------------------------------------------------------------- #
+# several computers (brainplug/devices.py writes one file per computer)
+# --------------------------------------------------------------------------- #
+DEVICE_FORMAT = "brainplug-device"
+SAME_NOTE = 0.8  # share of an older version's words found in the newer one: it is the same note, edited
+
+
+def _is_device(data: Any) -> bool:
+    return isinstance(data, dict) and data.get("format") == DEVICE_FORMAT
+
+
+def parse_device(data: dict) -> list[Item]:
+    """What another computer read, as it wrote it into the shared folder."""
+    device = str(data.get("device") or "").strip() or "computer"
+    strings = lambda v: [str(x) for x in v] if isinstance(v, list) else []  # noqa: E731
+    items = []
+    for row in data.get("items") if isinstance(data.get("items"), list) else []:
+        if not isinstance(row, dict):
+            continue
+        created, msgs = parse_date(row.get("created")), strings(row.get("msgs"))
+        parts = [p for p in map(parse_date, strings(row.get("parts"))) if p]
+        text = str(row.get("text") or "\n".join(msgs))
+        source = re.sub(r"[^a-z0-9]", "", str(row.get("source") or "").lower())
+        if not row.get("id") or created is None or not source or not text.strip():
+            continue
+        items.append(Item(
+            id=str(row["id"]), title=str(row.get("title") or "Untitled"), created=created, source=source,
+            kind=row["kind"] if row.get("kind") in ("chat", "note", "message") else "note", text=text, parts=parts,
+            size=row["size"] if isinstance(row.get("size"), int) else 1, links=strings(row.get("links")),
+            tags=strings(row.get("tags")), dated=row.get("dated") is not False,
+            msgs=msgs if len(msgs) == len(parts) else [], modified=parse_date(row.get("modified")), device=device,
+        ))
+    return items
+
+
+def _in_newer(old: Item, new: Item) -> bool:
+    """Nearly all the words of the older version are in the newer one, so little is lost by keeping that."""
+    words = Counter(old.text.lower().split())
+    shared = sum((words & Counter(new.text.lower().split())).values())
+    return shared >= SAME_NOTE * sum(words.values())
+
+
+def _keep_private(kept: Item, other: Item) -> Item:
+    """Marked private in one copy is private in all."""
+    return replace(kept, tags=[*kept.tags, "private"]) if other.private and not kept.private else kept
+
+
+def _add_device_item(items: dict[str, Item], item: Item) -> None:
+    """Add what a computer read to what the shared folder and the computers before it hold.
+
+    The same chat is merged. The same note edited on one of them is kept once, in its newest
+    version; two different notes that happen to have the same path are both kept."""
+    old = items.get(item.id)
+    if old is None:
+        items[item.id] = item
+    elif old.text == item.text:
+        items[item.id] = _keep_private(old, item)
+    elif old.msgs and item.msgs:
+        items[item.id] = _keep_private(merge_chats(old, item), old if old.private else item)
+    elif item.kind == "note":
+        key = item.id
+        for at in [key, *(k for k in items if k.startswith(f"{key}@"))]:
+            other = items[at]
+            newer = (item.modified or item.created) > (other.modified or other.created)
+            first, last = (other, item) if newer else (item, other)
+            if _in_newer(first, last):
+                items[at] = replace(_keep_private(last, first), id=at)
+                return
+        items[f"{key}@{item.device}"] = replace(item, id=f"{key}@{item.device}")
+    elif item.words > old.words:
+        items[item.id] = item
+
+
+def _drop_copies(items: dict[str, Item], rules: "Rules") -> None:
+    """The same note or document kept in different folders on different computers counts once.
+    If one of the copies is private or left out, so are the others."""
+    first: dict[str, str] = {}
+    out = set()
+    for key, item in list(items.items()):
+        if item.kind != "note" or item.words < 8:
+            continue
+        at = first.setdefault(_same(item.text), key)
+        kept = items[at]
+        if at == key or kept.device == item.device:
+            continue
+        if rules.leaves_out(item):
+            out.add(at)
+        items[at] = _keep_private(kept, item)
+        del items[key]
+    for key in out:
+        del items[key]
 
 
 def parse_json(data: Any) -> list[Item]:
@@ -1494,6 +1589,7 @@ class _Loader:
         self.discord_index: dict[str, str] = {}  # from messages/index.json, when a channel has no name of its own
         self.slack_users: list[dict] = []
         self.slack_days: dict[str, list[tuple[datetime, str, str]]] = {}
+        self.devices: dict[str, dict] = {}  # each computer's newest file (a sync program may leave copies)
 
     def json(self, path: Path, rel: Path, strict: bool) -> list[Item]:
         try:
@@ -1507,6 +1603,11 @@ class _Loader:
     def route(self, data: Any, where: str) -> list[Item]:
         """JSON whose meaning depends on where it was (Discord, Slack, Keep) or on the rest of the
         export (who you are in Telegram and Slack) is kept until everything has been read."""
+        if _is_device(data):
+            name = str(data.get("device") or "")
+            if str(data.get("saved") or "") >= str(self.devices.get(name, {}).get("saved") or ""):
+                self.devices[name] = data
+            return []
         low = where.lower()
         m = _DISCORD.search(low)
         if m:
@@ -1693,12 +1794,12 @@ class _Loader:
             return self.zip(path)
         if suffix == ".docx":
             doc = None if path.name.startswith("~$") else parse_docx(path, rel)
-            return [doc] if doc else []
+            return [_saved(doc, path)] if doc else []
         if suffix == ".pdf":
             if inside and not self.pdf:
                 return []  # PDFs in a folder are usually other people's writing
             doc = parse_pdf(path, rel)
-            return [doc] if doc else []
+            return [_saved(doc, path)] if doc else []
         if suffix in NOTE_SUFFIXES:
             if suffix == ".txt":
                 text = _read_all(path)
@@ -1716,7 +1817,7 @@ class _Loader:
                 note = parse_notion_page(path, rel)
             else:
                 note = parse_note(path, rel, "memory" if _MEMORY.search(where) else note_source)
-            return [note] if note else []
+            return [_saved(note, path)] if note else []
         return []
 
     def whatsapp(self) -> list[Item]:
@@ -1774,18 +1875,28 @@ class _Loader:
         return items
 
 
+def _saved(item: Item, path: Path) -> Item:
+    item.modified = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    return item
+
+
 def _read_all(path: Path) -> str:
     with open(path, "rb") as fh:
         return fh.read(60_000_000).decode("utf-8", errors="ignore")
 
 
 def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool = False,
-         notes: list[str] | None = None) -> list[Item]:
+         notes: list[str] | None = None, leave: Iterable[Path] = (), own: str = "",
+         also: list[Item] | None = None, rules: "Rules | None" = None) -> list[Item]:
     """Load any mix of exports, folders and ZIPs. Oldest item first.
 
     ``me``    your email addresses (Gmail) and your name as shown in WhatsApp.
     ``pdf``   also read the PDFs found inside folders and ZIPs.
     ``notes`` a list that receives human-readable remarks (skipped inputs…).
+
+    For several computers (devices.py): ``leave`` are folders inside the inputs to skip; ``also``
+    is what was just read on this computer, called ``own``, whose older file in the shared folder
+    is then not needed; ``rules`` replace the ones found in the inputs.
     """
     paths = list(paths)
     loader = _Loader(me, pdf, notes)
@@ -1797,7 +1908,7 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
         if not path.exists():
             raise FileNotFoundError(f"Not found: {path}")
         if path.is_dir():  # a folder given on its own is read once, from its own root
-            nested = [d for d in dirs if d != path.resolve() and d.is_relative_to(path.resolve())]
+            nested = [d for d in [*dirs, *leave] if d != path.resolve() and d.is_relative_to(path.resolve())]
             found += loader.folder(path, skip=nested)
         else:
             try:
@@ -1827,7 +1938,15 @@ def load(paths: Iterable[str | Path], me: Iterable[str] | None = None, pdf: bool
             items[item.id] = item
         elif item.words > old.words:
             items[item.id] = item  # an older and a newer export of the same thread
-    rules = _exclusions(paths)
+    rules = rules or exclusions_in(paths)
+    computers = {name: parse_device(data) for name, data in loader.devices.items() if name != own}
+    if also:
+        computers[own] = also
+    for name in sorted(computers):  # the same order on every computer, so items keep the same ids on all
+        for item in computers[name]:
+            _add_device_item(items, item)
+    if computers:
+        _drop_copies(items, rules)
     kept = sorted((mask_secrets(i) for i in items.values() if not rules.leaves_out(i)), key=lambda i: i.created)
     return kept
 
@@ -1875,7 +1994,7 @@ class Rules:
         return bool(self.words) and bool(self._words.search(f"{item.title}\n{item.text}"))
 
 
-def _exclusions(paths: list) -> Rules:
+def exclusions_in(paths: list) -> Rules:
     """What the person asked to leave out (Brainplug/Excluded.md in a vault you pass)."""
     from .memory import exclusion_rules  # here: memory does not depend on this module
     rules = Rules()

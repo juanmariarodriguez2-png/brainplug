@@ -143,6 +143,33 @@ def test_the_installed_app_gives_assistants_its_own_command_line(monkeypatch, tm
     assert args == ["mcp", "--sessions"]  # no "-m brainplug": it is not Python
 
 
+def test_connecting_again_keeps_the_folder_shared_with_other_computers(desk, home, vault, tmp_path):
+    desk.build({"inputs": [str(vault)]})
+    (home / ".cursor").mkdir(exist_ok=True)
+    settings = home / ".cursor" / "mcp.json"
+    command, args = connect.server_command(vault, share=True, device="Tower")
+    settings.write_text(json.dumps({"mcpServers": {"brainplug": {"command": command, "args": args}}}), encoding="utf-8")
+    desk.connect(str(vault))
+    args = json.loads(settings.read_text(encoding="utf-8"))["mcpServers"]["brainplug"]["args"]
+    assert "--share" in args and args[args.index("--device") + 1] == "Tower"
+    other = tmp_path / "Other"  # a different folder was never shared
+    other.mkdir()
+    desk.connect(str(other))
+    assert "--share" not in json.loads(settings.read_text(encoding="utf-8"))["mcpServers"]["brainplug"]["args"]
+
+
+def test_the_command_the_assistants_get_outlives_the_window(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("APPIMAGE", "/home/me/Brainplug-Linux.AppImage")
+    assert connect.server_command(None) == ("/home/me/Brainplug-Linux.AppImage", ["mcp"])
+    monkeypatch.delenv("APPIMAGE")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "executable", "/private/var/folders/x/AppTranslocation/1/d/Brainplug.app/Contents/MacOS/Brainplug")
+    with pytest.raises(ValueError, match="Applications folder"):
+        connect.server_command(None)
+
+
 def test_a_file_it_does_not_know_does_not_stop_the_rest(desk, vault, tmp_path):
     """Claude Code's settings, picked by mistake among the notes; inside the vault they are not even read."""
     settings = vault / ".claude.json"
