@@ -1,0 +1,71 @@
+name: desktop
+# Builds the Windows installer, installs it on a clean Windows, and drives the installed app.
+# It publishes nothing: the installer stays with the run, under Artifacts.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["brainplug/**", "packaging/**", "pyproject.toml", ".github/workflows/desktop.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install ".[desktop]" "pyinstaller==6.22.3"
+      - run: pyinstaller --noconfirm packaging/brainplug.spec
+      - name: Microsoft's WebView2 installer, for the few computers without it
+        shell: pwsh
+        run: |
+          $file = "packaging/windows/MicrosoftEdgeWebview2Setup.exe"
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $file
+          $sign = Get-AuthenticodeSignature $file
+          if ($sign.Status -ne "Valid" -or $sign.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "Not signed by Microsoft" }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE) { exit 1 } }
+          $version = python -c "import brainplug; print(brainplug.__version__)"
+          & $iscc "/DVersion=$version" packaging\windows\brainplug.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem dist\*.exe | Format-List Name, Length
+          Get-FileHash dist\*.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brainplug-Setup
+          path: dist/Brainplug-Setup-*.exe
+      - name: Install it, as anyone would
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\Brainplug-Setup-*.exe).FullName
+          $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content install.log -Tail 40; exit 1 }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Brainplug.lnk")) { throw "No Start menu entry" }
+      - run: pip install playwright pillow
+      - name: Use the installed app
+        run: python packaging/check_installed.py "$env:LOCALAPPDATA\Programs\Brainplug" shots
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+      - name: Uninstall it
+        shell: pwsh
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Brainplug\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Brainplug\Brainplug.exe") { throw "Still there" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore

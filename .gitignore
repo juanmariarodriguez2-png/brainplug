@@ -28,3 +28,6 @@ venv/
 
 # node (only used to run the tests)
 node_modules/
+
+# the desktop app: downloaded while building its installer
+packaging/windows/*.exe

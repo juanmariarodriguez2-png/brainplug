@@ -115,6 +115,8 @@ def server_command(vault: str | Path | None, inputs: list[str] | None = None,
     """The absolute command that starts this Brainplug's MCP server."""
     args = ["mcp"] + (["--brain", str(Path(vault).expanduser().resolve())] if vault else [])
     args += [str(Path(p).expanduser().resolve()) for p in inputs or []] + (["--sessions"] if sessions else [])
+    if getattr(sys, "frozen", False):  # the installed desktop app: its own command line, next to the window
+        return str(Path(sys.executable).with_name("brainplug-cli" + (".exe" if os.name == "nt" else ""))), args
     exe = shutil.which(NAME)
     temporary = exe and re.search(r"[\\/](?:uv[\\/]archive-|\.cache[\\/]uv[\\/]|pipx[\\/]\.cache)", exe)
     if exe and not temporary:
@@ -186,7 +188,8 @@ def _merge_toml(path: Path, command: str, args: list[str], dry: bool) -> str:
 
 def _run(cmd: list[str]) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=60,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console over the app
     except (subprocess.TimeoutExpired, OSError) as err:  # a CLI that hangs or vanished: report it, go on
         return subprocess.CompletedProcess(cmd, 1, "", f"{type(err).__name__}: {err}")
 
