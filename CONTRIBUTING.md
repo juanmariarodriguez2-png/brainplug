@@ -107,7 +107,8 @@ of the screen, so dropping files and the file dialogs are not checked there. Not
 
 Publishing a GitHub release adds the files to it, always under the same names, because the README and
 the website link to `releases/latest/download/`. Publish it as a pre-release: once the files are
-there, the workflow makes it the latest, so the links never point to a release without them.
+there, the workflow makes it the latest, so the links never point to a release without them. If one
+is missing, it stays a pre-release: run the failed jobs again.
 
 ## Broken exports and new sources
 

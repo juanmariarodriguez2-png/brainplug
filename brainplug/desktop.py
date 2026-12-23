@@ -100,6 +100,8 @@ class Desk:
         known = [str(p) for p in assistants.obsidian_vaults()]
         return {
             "ok": True, "version": __version__, "built": saved.get("built") if has_map else None,
+            # drawn by another version of Brainplug: the page draws it again, so that what is new shows
+            "outdated": has_map and saved.get("version") != __version__,
             "items": saved.get("items", 0), "sources": saved.get("sources", []), "notes": saved.get("notes", []),
             "options": {k: getattr(o, k) for k in CHOICES},
             "suggested": [p for p in known if p not in o.inputs][:1],
@@ -132,6 +134,7 @@ class Desk:
             os.replace(tmp, self.folder / MAP)
             _write(self.folder / SETTINGS, {
                 "options": {k: getattr(o, k) for k in CHOICES}, "fingerprint": seen, "items": len(items),
+                "version": __version__,
                 "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "sources": payload["numbers"]["sources"], "notes": notes,
             })

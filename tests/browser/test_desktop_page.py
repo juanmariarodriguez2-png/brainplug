@@ -83,7 +83,24 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
             expect(page.locator("#when")).to_contain_text("21 elementos", timeout=60000)
             see_map(page)
 
+            # a new version was installed: the map is drawn again without asking, on the tab that is open
+            saved = desk.folder / desktop.SETTINGS
+            fresh = saved.read_text(encoding="utf-8")
+            before = fresh.replace(f'"version": "{desktop.__version__}"', '"version": "0.0.1"')
+            assert before != fresh
+            saved.write_text(before, encoding="utf-8")
+            (desk.folder / desktop.MAP).write_text("<p>the old map</p>", encoding="utf-8")
+            page.reload()
+            expect(page.locator("#when")).to_contain_text("Versión nueva")
+            expect(page.locator("#when")).to_contain_text("21 elementos", timeout=60000)
+            see_map(page)
+            assert not desk.state()["outdated"]
+
+            saved.write_text(before, encoding="utf-8")  # the same with the folder out of reach: the map there was stays
             vault.rename(tmp_path / "Moved")
+            page.reload()
+            expect(page.locator("#when")).to_contain_text("21 elementos", timeout=60000)
+            expect(page.locator("#map")).to_be_visible()
             page.click("#update")
             expect(page.locator("#status")).to_contain_text("No se encuentra")
             page.click("#tab-map")
