@@ -1,0 +1,16 @@
+name: tmp
+on: {push: {paths: [".github/workflows/tmp.yml", "tmp_mac.py"]}}
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install selenium
+      - run: sudo safaridriver --enable
+      - run: python tmp_mac.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: look, path: look/}
