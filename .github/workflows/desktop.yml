@@ -11,6 +11,7 @@ on:
         description: A release that lacks files, to add them to it (run this on that tag or later)
         default: ""
   push:
+    branches: ["**"]  # not tags: a release creates one, and that run cancelled the release's own
     paths: ["brainplug/**", "packaging/**", "pyproject.toml", ".github/workflows/desktop.yml"]
 
 permissions:
