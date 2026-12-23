@@ -82,7 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-14, file: Brainplug-Mac-Apple.dmg}
+          - {os: macos-26, file: Brainplug-Mac-Apple.dmg}
           - {os: macos-15-intel, file: Brainplug-Mac-Intel.dmg}
     runs-on: ${{ matrix.os }}
     env:
@@ -194,6 +194,8 @@ jobs:
         run: |
           cd files
           [ "$LINUX" = success ] || rm -f Brainplug-Linux*
+          # what the release already has stays as it is
+          gh release download "$TAG" --pattern "Brainplug-*" --clobber || true
           sha256sum Brainplug-* | tee SHA256SUMS.txt
           gh release upload "$TAG" Brainplug-* SHA256SUMS.txt --clobber
           gh release edit "$TAG" --prerelease=false --latest
