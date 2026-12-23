@@ -96,6 +96,7 @@
       <p class="note" style="margin-top:10px" data-i="compP"></p>
       <ul class="rows" id="compList" hidden></ul>
       <div class="actions"><button class="btn" id="compPick" type="button"></button></div>
+      <p class="note" id="compStuck" style="margin-top:14px" data-i="compStuck" hidden></p>
       <input id="inComputers" type="file" multiple hidden>
     </div>
     <div id="drop">
@@ -243,6 +244,7 @@ const TXT = {
     compP: 'Each computer that shares its Brainplug keeps a file in the shared folder (Google Drive, iCloud…), inside Brainplug › Devices. Choose them all and you see everything together, each thing once.',
     compBring: 'Bring my computers', compUpdate: 'Update',
     compRow: (n, when) => `${n} items · ${when}`,
+    compStuck: 'Did the file keep loading and never arrive? That happens before Brainplug receives it, while the phone fetches it from the cloud. Save a copy on this phone from the Google Drive app: ⋯ next to the file › Open in › Save to Files › On My iPhone. Then choose that copy here.',
     compNone: 'That is not a file from one of your computers. They are called brainplug-<name>.json and are in Brainplug › Devices, in the shared folder.',
     optsT: 'Options', oTitle: 'Title', oLang: 'Language of the result', oMe: 'Who you are',
     oMeHint: 'Your email (for Gmail and Slack) and your name as it appears in WhatsApp or Telegram, separated by commas. Leave it empty and Brainplug works it out when it can.',
@@ -313,6 +315,7 @@ const TXT = {
     compP: 'Cada ordenador que comparte su Brainplug guarda un archivo en la carpeta común (Google Drive, iCloud…), dentro de Brainplug › Devices. Elígelos todos y lo verás junto, cada cosa una sola vez.',
     compBring: 'Traer mis ordenadores', compUpdate: 'Poner al día',
     compRow: (n, when) => `${n} elementos · ${when}`,
+    compStuck: '¿El archivo se quedó cargando y no llegó? Eso ocurre antes de que Brainplug lo reciba, mientras el móvil lo trae de la nube. Guarda una copia en este móvil desde la app de Google Drive: ⋯ junto al archivo › Abrir en › Guardar en Archivos › En mi iPhone. Después elige aquí esa copia.',
     compNone: 'Ese no es un archivo de tus ordenadores. Se llaman brainplug-<nombre>.json y están en Brainplug › Devices, en la carpeta común.',
     optsT: 'Opciones', oTitle: 'Título', oLang: 'Idioma del resultado', oMe: 'Quién eres',
     oMeHint: 'Tu correo (para Gmail y Slack) y tu nombre tal como sale en WhatsApp o Telegram, separados por comas. Si lo dejas vacío, Brainplug lo deduce cuando puede.',
@@ -585,8 +588,16 @@ async function bringComputers(files) {  // true when they were all files from co
   $('build').click();
   return true;
 }
-$('compPick').onclick = $('compAgain').onclick = () => $('inComputers').click();
+// The phone fetches the file from the cloud inside its own picker, where a page sees nothing. If the person had to
+// leave it, by cancelling or by closing the app, the way around it is shown.
+const PICKING = 'brainplug:picking';
+const picking = on => { try { if (on) localStorage.setItem(PICKING, '1'); else localStorage.removeItem(PICKING); } catch { /* no storage: only cancelling is noticed */ } };
+const stuck = on => { picking(false); $('compStuck').hidden = !on; };
+try { if (localStorage.getItem(PICKING)) stuck(true); } catch { /* storage may be disabled */ }
+$('inComputers').addEventListener('cancel', () => stuck(true));
+$('compPick').onclick = $('compAgain').onclick = () => { picking(true); $('inComputers').click(); };
 $('inComputers').onchange = async e => {
+  stuck(false);
   const files = [...e.target.files];
   e.target.value = '';
   if (files.length && !(await bringComputers(files))) {
