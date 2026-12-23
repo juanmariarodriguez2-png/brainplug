@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 — 2026-12-23
+
+- **A new version shows its new map.** After an update, the desktop app opened the map that the previous
+  version had drawn, and the new design only appeared after pressing Update. It now refreshes it by itself.
+
 ## Unreleased
 
 - **Your computers on your phone.** The web app on a phone has a button that brings the files your computers

@@ -55,6 +55,18 @@ def test_it_remembers_the_files_and_opens_on_the_same_map(desk, vault, tmp_path)
     assert not again.changed()
 
 
+def test_a_map_from_another_version_is_drawn_again(desk, vault):
+    assert not desk.state()["outdated"]  # nothing built yet
+    desk.build({"inputs": [str(vault)]})
+    assert not desk.state()["outdated"]
+    saved = json.loads((desk.folder / desktop.SETTINGS).read_text(encoding="utf-8"))
+    del saved["version"]  # as 0.8.0 and older left it
+    (desk.folder / desktop.SETTINGS).write_text(json.dumps(saved), encoding="utf-8")
+    assert desk.state()["outdated"]
+    desk.build()
+    assert not desk.state()["outdated"]
+
+
 def test_a_missing_folder_keeps_the_map_there_was(desk, vault):
     desk.build({"inputs": [str(vault)]})
     before = (desk.folder / desktop.MAP).read_bytes()

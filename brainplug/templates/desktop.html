@@ -126,6 +126,7 @@ const T = ES ? {
   pdf: 'Leer también los PDF que haya dentro de las carpetas', private: 'Modo privado: el mapa no guarda títulos ni texto, así que no podrás leer tus notas en él. Solo para compartirlo.',
   create: 'Crear mi brainplug', again: 'Guardar y actualizar', working: 'Leyendo y analizando… (los buzones grandes pueden tardar unos minutos)',
   local: 'Todo se procesa en este ordenador. No se sube nada a internet.', none: 'Añade antes un archivo o una carpeta.',
+  newVersion: 'Versión nueva de Brainplug: poniendo tu mapa al día…',
   gone: 'Brainplug ha dejado de responder. Cierra la ventana y vuelve a abrirlo.',
   saved: p => `Copia guardada en ${p}`, when: (n, d) => `${n} elementos · ${d}`, changed: 'Hay cambios en tus archivos',
   aiTitle: 'Conecta tus asistentes', aiLead: 'Claude, Cursor, Codex y los demás podrán consultar tu brainplug y guardar en él lo que les pidas recordar.',
@@ -146,6 +147,7 @@ const T = ES ? {
   pdf: 'Also read the PDFs inside folders', private: 'Private mode: the map keeps no titles or text, so you cannot read your notes in it. Only for sharing it.',
   create: 'Build my brainplug', again: 'Save and update', working: 'Reading and analysing… (large mailboxes can take a few minutes)',
   local: 'Everything is processed on this computer. Nothing is uploaded.', none: 'Add a file or folder first.',
+  newVersion: 'New version of Brainplug: refreshing your map…',
   gone: 'Brainplug is not answering any more. Close the window and open it again.',
   saved: p => `Copy saved in ${p}`, when: (n, d) => `${n} items · ${d}`, changed: 'Your files have changed',
   aiTitle: 'Connect your assistants', aiLead: 'Claude, Cursor, Codex and the others will be able to look things up in your brainplug, and save in it what you ask them to remember.',
@@ -241,13 +243,18 @@ function apply(next, open) {
   if (open) show(state.built ? 'map' : 'files');
 }
 
-async function build(options) {
+async function build(options, newVersion) {
   if (busy) return;
   busy = true; $('go').disabled = $('update').disabled = true;
   const from = $('when').textContent;
-  say('status', T.working); $('when').textContent = T.working;
-  try { apply(await ask('/build', options ? { options } : {}), true); }
-  catch (err) { $('when').textContent = from; show('files'); say('status', err.message, 'err'); }
+  say('status', T.working); $('when').textContent = newVersion ? T.newVersion : T.working;
+  try {
+    const next = await ask('/build', options ? { options } : {});
+    apply(next, !newVersion);  // nobody asked for this one: stay on the tab they are looking at
+  } catch (err) {
+    $('when').textContent = from; say('status', err.message, 'err');
+    if (!newVersion) show('files');  // the map there was is still good
+  }
   busy = false; $('go').disabled = $('update').disabled = false;
 }
 $('go').onclick = () => {
@@ -304,7 +311,8 @@ for (const view of ['map', 'files', 'ai']) $('tab-' + view).onclick = () => show
 (async () => {
   try {
     apply(await ask('/state'), true);
-    if (state.built && (await ask('/changed')).changed && !busy) $('when').textContent = T.changed;
+    if (state.outdated) await build(null, true);
+    else if (state.built && (await ask('/changed')).changed && !busy) $('when').textContent = T.changed;
   } catch (err) { show('files'); say('status', err.message, 'err'); }
 })();
 </script>
