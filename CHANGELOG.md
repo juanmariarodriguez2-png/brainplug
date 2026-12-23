@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Your computers on your phone.** The web app on a phone has a button that brings the files your computers
+  keep in the shared folder (`--share`) and draws them together at once. Installed, it remembers each
+  computer, so bringing one up to date does not lose the others.
+
 ## 0.8.0 — 2026-12-22
 
 - **A file Brainplug does not know no longer stops the rest**, such as an app's settings picked by

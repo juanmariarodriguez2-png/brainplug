@@ -39,7 +39,21 @@ export async function takeShared() {
   return files;
 }
 
-// The last result, on this device only. Used by the installed app: a page in a browser keeps nothing.
+// The files that `brainplug --share` writes, one per computer: { name, saved, items, blob }. Null for any other file.
+export async function readComputer(file) {
+  if (!/\.json$/i.test(file.name)) return null;
+  const text = await file.text();
+  if (!text.slice(0, 200).includes('brainplug-device')) return null;
+  try {
+    const data = JSON.parse(text);
+    if (data.format !== 'brainplug-device' || !Array.isArray(data.items)) return null;
+    return { name: String(data.device || '').trim() || 'computer', saved: String(data.saved || ''), items: data.items.length,
+      blob: new Blob([text], { type: 'application/json' }) };
+  } catch { return null; }  // cut short while it was syncing
+}
+
+// The last result and the computers it came from, on this device only. Used by the installed app: a page in a
+// browser keeps nothing.
 function store(mode, work) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('brainplug', 1);
@@ -55,7 +69,9 @@ function store(mode, work) {
 export const keepResult = html => store('readwrite', s => s.put({ html, saved: Date.now() }, 'last'))
   .then(() => { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); });
 export const lastResult = () => store('readonly', s => s.get('last'));
-export const forgetResult = () => store('readwrite', s => s.delete('last'));
+export const keepComputers = list => store('readwrite', s => s.put(list, 'computers'));
+export const keptComputers = () => store('readonly', s => s.get('computers'));
+export const forgetResult = () => store('readwrite', s => s.clear());
 
 // An installed app on an iPhone has no downloads list: the share sheet is how a file is saved there.
 export function shareFile(html, name) {

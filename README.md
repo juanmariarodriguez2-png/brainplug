@@ -215,7 +215,8 @@ plain JavaScript). Once the page has loaded it needs no connection, so you can s
 wifi off before you add your files, and you can download the result.
 
 On a phone, open the same page and add it to the home screen: it becomes an app with its own icon that
-works without a connection and opens on your last map, kept on that phone only.
+works without a connection and opens on your last map, kept on that phone only. If your computers share a folder (`--share`), **Bring my computers**
+takes their files from `Brainplug/Devices` there and shows everything together.
 
 For exports of more than about a gigabyte, use the Python version: a browser tab runs out of
 memory before Python does.
