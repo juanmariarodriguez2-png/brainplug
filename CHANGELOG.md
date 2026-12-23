@@ -4,7 +4,8 @@
 
 - **Your computers on your phone.** The web app on a phone has a button that brings the files your computers
   keep in the shared folder (`--share`) and draws them together at once. Installed, it remembers each
-  computer, so bringing one up to date does not lose the others.
+  computer, so bringing one up to date does not lose the others. If the phone keeps loading a file from
+  the cloud and never hands it over, the app says how to get around it.
 
 ## 0.8.0 — 2026-12-22
 

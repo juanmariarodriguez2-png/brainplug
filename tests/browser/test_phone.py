@@ -194,3 +194,25 @@ def test_brings_the_computers_together(site, phone):
     expect(page.locator("#list li")).to_have_count(0)
     expect(page.locator("#compPick")).to_have_text("Bring my computers")
     assert page.errors == []
+
+
+def test_says_what_to_do_when_the_file_never_arrives(site, phone):
+    from playwright.sync_api import expect
+
+    page = phone(installed=True, device="iPhone 15")
+    page.goto(f"{site}/app/")
+    page.evaluate("window.__ready")
+    expect(page.locator("#compStuck")).to_be_hidden()
+    with page.expect_file_chooser():
+        page.click("#compPick")
+    page.reload()  # the app was closed with the picker still loading
+    expect(page.locator("#compStuck")).to_be_visible()
+    page.reload()
+    page.evaluate("window.__ready")
+    expect(page.locator("#compStuck")).to_be_hidden()
+    page.locator("#inComputers").dispatch_event("cancel")
+    expect(page.locator("#compStuck")).to_be_visible()
+    page.set_input_files("#inComputers", computer("tower", "2026-12-22T19:39:00+00:00", "Garden", "Bread", "Guitar"))
+    expect(page.locator("#result")).to_be_visible(timeout=60_000)
+    expect(page.locator("#compStuck")).to_be_hidden()
+    assert page.errors == []
