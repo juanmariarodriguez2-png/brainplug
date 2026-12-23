@@ -198,4 +198,8 @@ jobs:
           gh release download "$TAG" --pattern "Brainplug-*" --clobber || true
           sha256sum Brainplug-* | tee SHA256SUMS.txt
           gh release upload "$TAG" Brainplug-* SHA256SUMS.txt --clobber
+          # the website links to the latest release, so one that lacks a file waits as a pre-release
+          for file in Brainplug-Setup.exe Brainplug-Mac-Apple.dmg Brainplug-Mac-Intel.dmg Brainplug-Linux.AppImage; do
+            [ -f "$file" ] || { echo "::error::$file is missing: run the failed jobs again"; exit 1; }
+          done
           gh release edit "$TAG" --prerelease=false --latest
