@@ -34,6 +34,11 @@
   #list button, .link { all: unset; cursor: pointer; color: var(--mute); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #3a3a42; }
   #list button:hover, .link:hover { color: var(--ink); }
   #list .name { overflow-wrap: anywhere; }
+  #computers { display: none; margin-top: 30px; }
+  #computers.on { display: block; }
+  #computers ul { margin-top: 18px; }
+  #computers li { grid-template-columns: 1fr auto; padding: 12px 0; font-size: 15.5px; }
+  #computers .actions { margin-top: 18px; }
   #ext, #install, #last { display: none; margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: linear-gradient(#000, #000) padding-box, var(--spectrum) border-box; border: 1px solid transparent;
     align-items: center; gap: 14px; flex-wrap: wrap; font-size: 15.5px; }
   #ext.on, #install.on, #last.on { display: flex; }
@@ -86,6 +91,13 @@
     </div>
 
     <div id="last"><span id="lastText"></span><button class="link" id="lastForget" type="button" data-i="lastForget"></button><button class="btn" id="lastOpen" type="button" data-i="lastOpen"></button></div>
+    <div id="computers">
+      <h2 class="say small" data-i="compT"></h2>
+      <p class="note" style="margin-top:10px" data-i="compP"></p>
+      <ul class="rows" id="compList" hidden></ul>
+      <div class="actions"><button class="btn" id="compPick" type="button"></button></div>
+      <input id="inComputers" type="file" multiple hidden>
+    </div>
     <div id="drop">
       <h2 data-i="dropT"></h2>
       <p data-i="dropP"></p>
@@ -193,6 +205,7 @@
   <div class="bar2">
     <button class="link" id="back" type="button" data-i="back"></button>
     <span id="resNote"></span>
+    <button class="link" id="compAgain" type="button" data-i="compUpdate" hidden></button>
     <a class="btn" id="download" download="brainplug.html" data-i="download"></a>
   </div>
   <iframe id="frame" title="Brainplug"></iframe>
@@ -225,7 +238,12 @@ const TXT = {
     installText: 'Brainplug can be an app on this phone: its own icon, and it opens without a connection.', installGo: 'Install',
     installApple: 'To have Brainplug as an app on this device: in Safari, Share › Add to Home Screen.',
     lastText: day => `Your Brainplug from ${day}. It is kept on this device only.`, lastOpen: 'Open', lastForget: 'Delete from this device',
-    dropTouch: 'Choose your files',
+    dropTouch: 'Choose your files', sayTouch: 'See the shape of what you have written.',
+    compT: 'Your computers, here.',
+    compP: 'Each computer that shares its Brainplug keeps a file in the shared folder (Google Drive, iCloud…), inside Brainplug › Devices. Choose them all and you see everything together, each thing once.',
+    compBring: 'Bring my computers', compUpdate: 'Update',
+    compRow: (n, when) => `${n} items · ${when}`,
+    compNone: 'That is not a file from one of your computers. They are called brainplug-<name>.json and are in Brainplug › Devices, in the shared folder.',
     optsT: 'Options', oTitle: 'Title', oLang: 'Language of the result', oMe: 'Who you are',
     oMeHint: 'Your email (for Gmail and Slack) and your name as it appears in WhatsApp or Telegram, separated by commas. Leave it empty and Brainplug works it out when it can.',
     oTopics: 'Topics', auto: 'Automatic',
@@ -290,7 +308,12 @@ const TXT = {
     installText: 'Brainplug puede ser una app en este móvil: con su icono, y se abre sin conexión.', installGo: 'Instalar',
     installApple: 'Para tener Brainplug como app en este dispositivo: en Safari, Compartir › Añadir a pantalla de inicio.',
     lastText: day => `Tu Brainplug del ${day}. Se guarda solo en este dispositivo.`, lastOpen: 'Abrir', lastForget: 'Borrar de este dispositivo',
-    dropTouch: 'Elige tus archivos',
+    dropTouch: 'Elige tus archivos', sayTouch: 'Mira qué forma tiene lo que has escrito.',
+    compT: 'Tus ordenadores, aquí.',
+    compP: 'Cada ordenador que comparte su Brainplug guarda un archivo en la carpeta común (Google Drive, iCloud…), dentro de Brainplug › Devices. Elígelos todos y lo verás junto, cada cosa una sola vez.',
+    compBring: 'Traer mis ordenadores', compUpdate: 'Poner al día',
+    compRow: (n, when) => `${n} elementos · ${when}`,
+    compNone: 'Ese no es un archivo de tus ordenadores. Se llaman brainplug-<nombre>.json y están en Brainplug › Devices, en la carpeta común.',
     optsT: 'Opciones', oTitle: 'Título', oLang: 'Idioma del resultado', oMe: 'Quién eres',
     oMeHint: 'Tu correo (para Gmail y Slack) y tu nombre tal como sale en WhatsApp o Telegram, separados por comas. Si lo dejas vacío, Brainplug lo deduce cuando puede.',
     oTopics: 'Temas', auto: 'Automático',
@@ -351,8 +374,11 @@ function applyLang() {
   $('oTopics').innerHTML = `<option value="">${T.auto}</option>` + Array.from({ length: 13 }, (_, i) => `<option>${i + 4}</option>`).join('');
   if (!$('oTitle').dataset.touched) $('oTitle').value = lang === 'es' ? 'Mi Brainplug' : 'My Brainplug';
   if (!$('oLang').dataset.touched) $('oLang').value = lang;
-  if (phone.touch) $('drop').querySelector('h2').textContent = T.dropTouch;  // nothing to drag on a phone
-  drawList(); drawExt(); drawInstall(); drawLast();
+  if (phone.touch) {  // nothing to drag on a phone
+    $('drop').querySelector('h2').textContent = T.dropTouch;
+    document.querySelector('h1 > span').textContent = T.sayTouch;
+  }
+  drawList(); drawExt(); drawInstall(); drawLast(); drawComputers();
   if (offlineReady) $('offline').textContent = T.offline;
 }
 $('lang').onclick = () => { lang = lang === 'en' ? 'es' : 'en'; applyLang(); };
@@ -455,7 +481,11 @@ drop.addEventListener('drop', async e => {
 });
 $('pickFiles').onclick = () => $('inFiles').click();
 $('pickFolder').onclick = () => $('inFolder').click();
-$('inFiles').onchange = e => { addLoose(e.target.files); e.target.value = ''; };
+$('inFiles').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!phone.touch || !(await bringComputers(files))) addLoose(files);
+};
 $('inFolder').onchange = e => { addFolder(e.target.files); e.target.value = ''; };
 
 function drawList() {
@@ -463,7 +493,11 @@ function drawList() {
   list.hidden = !groups.length;
   list.innerHTML = groups.map((g, i) => `<li><span class="name">${esc(g.name)}${g.folder ? ` <span class="note">${T.files(g.count)}</span>` : ''}</span>
     <span class="size">${size(g.size)}</span><button type="button" data-x="${i}">${T.remove}</button></li>`).join('');
-  list.querySelectorAll('button').forEach(b => { b.onclick = () => { groups.splice(+b.dataset.x, 1); drawList(); }; });
+  list.querySelectorAll('button').forEach(b => { b.onclick = () => {
+    const [gone] = groups.splice(+b.dataset.x, 1);
+    if (gone.computer) { computers = computers.filter(c => c.name !== gone.computer); saveComputers(); drawComputers(); }
+    drawList();
+  }; });
   $('build').disabled = !groups.length || busy;
 }
 
@@ -507,7 +541,60 @@ function openLast() {
   show(lastUrl, T.resNote, last.html);
 }
 $('lastOpen').onclick = openLast;
-$('lastForget').onclick = async () => { await phone.forgetResult(); last = null; drawLast(); };
+$('lastForget').onclick = async () => {
+  await phone.forgetResult();
+  last = null; computers = [];
+  drawLast(); drawComputers(); listComputers();
+};
+
+// The computers that share a folder: what each one wrote stays here until a newer file replaces it,
+// so bringing one up to date does not lose the others.
+let computers = [];
+function drawComputers() {
+  $('computers').classList.toggle('on', phone.touch);
+  $('compPick').textContent = computers.length ? T.compUpdate : T.compBring;
+  $('compAgain').hidden = !computers.length;
+  $('compList').hidden = !computers.length;
+  $('compList').innerHTML = computers.map(c => {
+    const day = new Date(c.saved);
+    const when = isNaN(day) ? '' : day.toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `<li><span class="name">${esc(c.name)}</span><span class="note">${esc(T.compRow(c.items.toLocaleString(lang), when))}</span></li>`;
+  }).join('');
+}
+function saveComputers() {
+  if (phone.installed) phone.keepComputers(computers).catch(() => { /* no room: they are still in this window */ });
+}
+function listComputers() {  // they are built together with whatever else is chosen
+  for (let i = groups.length - 1; i >= 0; i--) if (groups[i].computer) groups.splice(i, 1);
+  for (const c of computers) {
+    const inputs = [{ path: `brainplug-${c.name}.json`, blob: c.blob, mtime: Date.now(), inside: false }];
+    groups.push({ name: c.name, inputs, count: 1, size: c.blob.size, folder: false, computer: c.name });
+  }
+  drawList();
+}
+async function bringComputers(files) {  // true when they were all files from computers
+  if (busy || !files.length) return false;
+  const read = await Promise.all(files.map(phone.readComputer));
+  if (busy || read.includes(null)) return false;
+  for (const c of read) {
+    const at = computers.findIndex(k => k.name === c.name);
+    if (at < 0) computers.push(c); else if (c.saved >= computers[at].saved) computers[at] = c;
+  }
+  computers.sort((a, b) => (a.name < b.name ? -1 : 1));
+  saveComputers(); listComputers(); drawComputers();
+  $('build').click();
+  return true;
+}
+$('compPick').onclick = $('compAgain').onclick = () => $('inComputers').click();
+$('inComputers').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (files.length && !(await bringComputers(files))) {
+    $('back').click();
+    status(esc(T.compNone), true);
+    $('status').scrollIntoView({ block: 'center' });
+  }
+};
 async function remember(html) {
   if (!phone.installed) return;
   try { await phone.keepResult(html); last = { html, saved: Date.now() }; drawLast(); } catch { /* no room: the result is still on screen */ }
@@ -517,8 +604,10 @@ const started = (async () => {
   addLoose(shared);
   if (!phone.installed) return;
   last = (await phone.lastResult().catch(() => null)) || null;
-  drawLast();
+  computers = (await phone.keptComputers().catch(() => null)) || [];
+  drawLast(); drawComputers();
   if (last && !shared.length && !groups.length && !busy) openLast();  // an app opens where you left it
+  listComputers();
 })();
 
 // ------------------------------------- everything is fetched when the page opens,

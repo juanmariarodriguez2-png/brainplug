@@ -147,3 +147,50 @@ def test_receives_files_shared_from_another_app(site, phone):
     expect(page.locator("#list li")).to_have_count(0)
     assert page.evaluate("caches.open('brainplug-shared').then(c => c.keys()).then(k => k.length)") == 0
     assert page.errors == []
+
+
+def computer(name, saved, *titles):
+    rows = [{"id": f"note:{t}", "title": t, "created": f"2026-0{n % 9 + 1}-05T10:00:00+00:00", "source": "obsidian", "kind": "note",
+             "text": f"{t} " + "tomato soil seeds flour oven " * 9} for n, t in enumerate(titles)]
+    data = {"format": "brainplug-device", "version": 1, "device": name, "saved": saved, "items": rows}
+    return {"name": f"brainplug-{name}.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()}
+
+
+def test_brings_the_computers_together(site, phone):
+    from playwright.sync_api import expect
+
+    built = "window.__brainplug && window.__brainplug.payload.items.length === "
+    page = phone(installed=True, device="iPhone 15")
+    page.goto(f"{site}/app/")
+    page.evaluate("window.__ready")
+    page.set_input_files("#inComputers", [computer("tower", "2026-12-22T19:39:00+00:00", "Garden", "Bread", "Guitar"),
+                                          computer("laptop", "2026-12-20T08:00:00+00:00", "Garden", "Lisbon")])
+    page.wait_for_function(built + "4", timeout=60_000)  # at once, and the note both have only once
+    expect(page.locator("#result")).to_be_visible()
+
+    # Next time: one computer brought up to date, from the map itself, keeps the other.
+    expect(page.locator("#lastText")).not_to_be_empty()
+    page.reload()
+    page.evaluate("window.__ready")
+    expect(page.locator("#result")).to_be_visible()
+    with page.expect_file_chooser() as chooser:
+        page.click("#compAgain")
+    chooser.value.set_files(computer("tower", "2026-12-23T09:00:00+00:00", "Garden", "Bread", "Guitar", "Greenhouse"))
+    page.wait_for_function(built + "5", timeout=60_000)
+    page.click("#back")
+    expect(page.locator("#compList li")).to_have_count(2)
+    # An older copy does not replace a newer one, and another file is named as what it is.
+    page.set_input_files("#inComputers", computer("tower", "2026-12-01T09:00:00+00:00", "Garden"))
+    expect(page.locator("#compList")).to_contain_text("4 items")
+    expect(page.locator("#result")).to_be_visible()
+    page.click("#back")
+    page.set_input_files("#inComputers", {"name": "x.json", "mimeType": "application/json", "buffer": b"{}"})
+    expect(page.locator("#status")).to_contain_text("brainplug-<name>.json")
+
+    page.click("#lastForget")
+    expect(page.locator("#compList")).to_be_hidden()
+    page.reload()
+    page.evaluate("window.__ready")
+    expect(page.locator("#list li")).to_have_count(0)
+    expect(page.locator("#compPick")).to_have_text("Bring my computers")
+    assert page.errors == []
