@@ -105,7 +105,7 @@ jobs:
         run: |
           hdiutil attach "dist/$FILE" -mountpoint /tmp/brainplug-dmg
           cp -R /tmp/brainplug-dmg/Brainplug.app /Applications/
-          hdiutil detach /tmp/brainplug-dmg
+          sleep 5; hdiutil detach /tmp/brainplug-dmg || hdiutil detach -force /tmp/brainplug-dmg  # Spotlight may be reading it
           codesign --verify --deep --strict /Applications/Brainplug.app
       - name: Use the installed app
         run: python packaging/check_window.py /Applications/Brainplug.app/Contents/MacOS/Brainplug shots

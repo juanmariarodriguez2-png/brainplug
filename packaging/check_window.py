@@ -95,7 +95,7 @@ def main(program: Path, out: Path) -> None:
             safari = shows_the_map(screen(out / "3-safari.png"))
             subprocess.run(["osascript", "-e", 'quit app "Safari"'], check=False)
             assert not safari, "Safari draws the map and the window does not"
-            print("NOT CHECKED: this computer draws no 3D, not even in Safari (GitHub's Intel Macs do not)")
+            print("NOT CHECKED: this computer shows no 3D, not even in Safari (GitHub's Intel and macOS 26 Macs)")
         assert drawn or MAC, "the window does not show the map"
         print("opened again: straight to the map" if drawn else "opened again, without 3D")
         close(app)
