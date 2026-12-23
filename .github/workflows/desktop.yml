@@ -6,6 +6,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: A release that lacks files, to add them to it (run this on that tag or later)
+        default: ""
   push:
     paths: ["brainplug/**", "packaging/**", "pyproject.toml", ".github/workflows/desktop.yml"]
 
@@ -78,7 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15, file: Brainplug-Mac-Apple.dmg}
+          - {os: macos-14, file: Brainplug-Mac-Apple.dmg}
           - {os: macos-15-intel, file: Brainplug-Mac-Intel.dmg}
     runs-on: ${{ matrix.os }}
     env:
@@ -97,10 +101,6 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname Brainplug -srcfolder dmg -format UDZO "dist/$FILE"
           ls -l dist; shasum -a 256 "dist/$FILE"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.file }}
-          path: dist/${{ matrix.file }}
       - name: Install it, as anyone would
         run: |
           hdiutil attach "dist/$FILE" -mountpoint /tmp/brainplug-dmg
@@ -109,6 +109,10 @@ jobs:
           codesign --verify --deep --strict /Applications/Brainplug.app
       - name: Use the installed app
         run: python packaging/check_window.py /Applications/Brainplug.app/Contents/MacOS/Brainplug shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -168,17 +172,17 @@ jobs:
           if-no-files-found: ignore
 
   attach:
-    # Windows is needed; a Mac or Linux build that fails is left out instead of holding the others back
+    # Windows is needed; a Mac or Linux build that fails is left out instead of holding the others back.
+    # (Each Mac leaves its file only after using it, so what is there works.)
     needs: [windows, mac, linux-check]
-    if: ${{ !cancelled() && github.event_name == 'release' && needs.windows.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name == 'release' || inputs.tag) && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.event.release.tag_name }}
-      MAC: ${{ needs.mac.result }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
       LINUX: ${{ needs.linux-check.result }}
     steps:
       - uses: actions/download-artifact@v4
@@ -189,7 +193,6 @@ jobs:
       - name: Add the installers to the release, then make it the latest
         run: |
           cd files
-          [ "$MAC" = success ] || rm -f Brainplug-Mac-*
           [ "$LINUX" = success ] || rm -f Brainplug-Linux*
           sha256sum Brainplug-* | tee SHA256SUMS.txt
           gh release upload "$TAG" Brainplug-* SHA256SUMS.txt --clobber
