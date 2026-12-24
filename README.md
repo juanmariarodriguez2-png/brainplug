@@ -162,6 +162,13 @@ brainplug share "G:/My Drive/Brain" ~/Documents/MyVault --sessions              
   left out are never written to it, and keys are masked. To stop, run `connect` without
   `--share` and delete that computer's file and folder.
 
+### See the server on Glama
+
+[![juanrde/brainplug MCP server](https://glama.ai/mcp/servers/juanrde/brainplug/badges/score.svg)](https://glama.ai/mcp/servers/juanrde/brainplug)
+
+Brainplug has a [listing on Glama](https://glama.ai/mcp/servers/juanrde/brainplug), where you can
+browse its tools and check its quality score before you install anything.
+
 ## What it reads
 
 | Source | What to give it | What is kept |
