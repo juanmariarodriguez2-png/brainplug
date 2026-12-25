@@ -116,7 +116,7 @@ def main(folder: Path, out: Path) -> None:
 
         app = start()
         browser, page = attach(p)
-        expect(page.locator("#map")).to_be_visible(timeout=30000)
+        expect(page.locator("#map")).to_be_visible(timeout=90000)  # drawn without a graphics card
         expect(page.locator("#when")).to_contain_text("31")
         print("opened again: straight to the map")
         browser.close()
