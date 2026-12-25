@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Ready for the Microsoft Store.** The same desktop app as a Store package, which installs without
+  Windows' warning and updates itself. It connects your assistants through their own settings files; one
+  that has none yet (a Claude Desktop just installed) has to create it first, and the app says how.
+
 ## 0.9.0 — 2026-12-25
 
 - **Share your brain as a video.** A button on the map makes a ten-second vertical MP4 of your brain turning,

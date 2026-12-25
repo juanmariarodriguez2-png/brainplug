@@ -130,7 +130,8 @@ const T = ES ? {
   gone: 'Brainplug ha dejado de responder. Cierra la ventana y vuelve a abrirlo.',
   saved: p => `Copia guardada en ${p}`, when: (n, d) => `${n} elementos · ${d}`, changed: 'Hay cambios en tus archivos',
   aiTitle: 'Conecta tus asistentes', aiLead: 'Claude, Cursor, Codex y los demás podrán consultar tu brainplug y guardar en él lo que les pidas recordar.',
-  yes: 'Conectado', no: 'Sin conectar', failed: 'No se pudo conectar', noAi: 'No se ha encontrado ningún asistente en este ordenador.',
+  yes: 'Conectado', no: 'Sin conectar', failed: 'No se pudo conectar', noFile: { 'Claude Desktop': 'Claude aún no tiene su archivo de ajustes. Ábrelo una vez en Claude › Configuración › Desarrollador › Editar configuración y pulsa Conectar otra vez.', 'VS Code': 'VS Code aún no tiene su archivo de ajustes. Ábrelo una vez con Ctrl+Mayús+P › MCP: Open User Configuration y pulsa Conectar otra vez.' },
+  noAi: 'No se ha encontrado ningún asistente en este ordenador.',
   noVault: 'Elige la carpeta donde se guardarán los recuerdos', memory: p => `Carpeta de la memoria: ${p}`, pickVault: 'Elegir',
   vaultWhy: 'Suele ser tu carpeta de notas. Dentro se crea una carpeta «Brainplug» con lo que tus asistentes recuerden.',
   connect: 'Conectar', connecting: 'Conectando…', done: 'Listo. Cierra del todo los asistentes que tengas abiertos y vuelve a abrirlos (Claude: clic derecho en su icono junto al reloj › Salir).',
@@ -151,7 +152,8 @@ const T = ES ? {
   gone: 'Brainplug is not answering any more. Close the window and open it again.',
   saved: p => `Copy saved in ${p}`, when: (n, d) => `${n} items · ${d}`, changed: 'Your files have changed',
   aiTitle: 'Connect your assistants', aiLead: 'Claude, Cursor, Codex and the others will be able to look things up in your brainplug, and save in it what you ask them to remember.',
-  yes: 'Connected', no: 'Not connected', failed: 'Could not connect', noAi: 'No assistant was found on this computer.',
+  yes: 'Connected', no: 'Not connected', failed: 'Could not connect', noFile: { 'Claude Desktop': 'Claude has no settings file yet. Open it once in Claude › Settings › Developer › Edit Config, then press Connect again.', 'VS Code': 'VS Code has no settings file yet. Open it once with Ctrl+Shift+P › MCP: Open User Configuration, then press Connect again.' },
+  noAi: 'No assistant was found on this computer.',
   noVault: 'Choose the folder where memories will be saved', memory: p => `Memory folder: ${p}`, pickVault: 'Choose',
   vaultWhy: 'Usually your notes folder. A "Brainplug" folder is created inside, with what your assistants remember.',
   connect: 'Connect', connecting: 'Connecting…', done: 'Done. Quit the assistants you have open completely, then open them again (Claude: right-click its icon by the clock › Quit).',
@@ -302,7 +304,7 @@ $('connect').onclick = async () => {
     const { found } = await ask('/connect', { vault });
     listFound(found);
     const wrong = found.filter(a => !a.connected);
-    say('aiStatus', wrong.length ? wrong.map(a => `${a.name}: ${a.state}`).join(' · ') : T.done, wrong.length ? 'err' : '');
+    say('aiStatus', wrong.length ? wrong.map(a => a.state === 'no settings file yet' && T.noFile[a.name] || `${a.name}: ${a.state}`).join(' · ') : T.done, wrong.length ? 'err' : '');
   } catch (err) { say('aiStatus', err.message, 'err'); }
   $('connect').disabled = false;
 };

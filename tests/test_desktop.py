@@ -182,6 +182,47 @@ def test_the_command_the_assistants_get_outlives_the_window(monkeypatch):
         connect.server_command(None)
 
 
+def test_the_store_app_only_changes_settings_the_assistant_will_see(desk, home, vault, tmp_path, monkeypatch):
+    """Windows keeps new files a Store app writes in AppData to itself, so it changes the file that is there."""
+    roaming, local = tmp_path / "Roaming", tmp_path / "Local"
+    (roaming / "Claude").mkdir(parents=True)
+    monkeypatch.setenv("APPDATA", str(roaming))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setenv("BRAINPLUG_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(connect, "_store_app", lambda: True)
+    settings = roaming / "Claude" / "claude_desktop_config.json"
+    client = connect.Client("claude-desktop", "Claude Desktop", settings, marker=settings.parent)
+    monkeypatch.setattr(connect, "clients", lambda: [client])
+    assert desk.connect(str(vault))["found"] == [
+        {"name": "Claude Desktop", "connected": False, "state": connect.NO_FILE}]
+    assert not list(settings.parent.iterdir())  # it would have looked connected, and Claude would not know
+    said = []
+    connect.connect(vault, say=said.append)
+    assert any("Edit Config" in line for line in said)
+
+    settings.write_text('{"mcpServers": {"other": {"command": "x"}}, "theme": "dark"}', encoding="utf-8")
+    before = settings.stat().st_ino
+    assert desk.connect(str(vault))["found"][0]["state"] == "added"
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    assert set(data["mcpServers"]) == {"other", "brainplug"} and data["theme"] == "dark"
+    assert settings.stat().st_ino == before and [p.name for p in settings.parent.iterdir()] == [settings.name]
+    assert len(list((tmp_path / "cache" / "backups").glob("*.bak"))) == 1
+
+    unused = connect.Client("claude-desktop", "Claude Desktop", local / "Claude-Data" / "x.json", marker=settings.parent)
+    monkeypatch.setattr(connect, "clients", lambda: [client, unused])  # an older place nobody reads any more
+    assert [f["state"] for f in desk.connect(str(vault))["found"]] == ["unchanged"]
+
+
+def test_the_store_app_gives_assistants_a_command_that_survives_updates(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("APPIMAGE", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(connect, "_store_app", lambda: True)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Brainplug_1.8.1.0_x64__abc" / "Brainplug.exe"))
+    assert connect.server_command(None)[0] == str(tmp_path / "Microsoft" / "WindowsApps" / "brainplug-cli.exe")
+
+
 def test_a_file_it_does_not_know_does_not_stop_the_rest(desk, vault, tmp_path):
     """Claude Code's settings, picked by mistake among the notes; inside the vault they are not even read."""
     settings = vault / ".claude.json"
