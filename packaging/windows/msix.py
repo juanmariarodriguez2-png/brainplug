@@ -83,6 +83,13 @@ def tool(name: str) -> str:
     return str(found[-1])
 
 
+def run(*command: str) -> None:
+    done = subprocess.run(command, capture_output=True)
+    if done.returncode:  # these tools say what is wrong in what they print, some of them in UTF-16
+        said = (done.stdout + done.stderr).replace(b"\0", b"").decode("utf-8", "replace")
+        raise SystemExit(f"{Path(command[0]).name} failed:\n{said[-3000:]}")
+
+
 def images(folder: Path) -> None:
     folder.mkdir()
     logo = Image.open(HERE / "store-logo.png").convert("RGBA")
@@ -107,14 +114,12 @@ def main() -> None:
     images(FOLDER / "Assets")
     (FOLDER / "AppxManifest.xml").write_text(MANIFEST.format(version=store_version(__version__), **who), encoding="utf-8")
     config = ROOT / "dist" / "priconfig.xml"
-    subprocess.run([tool("makepri.exe"), "createconfig", "/cf", str(config), "/dq", "en-US", "/o"], check=True)
+    run(tool("makepri.exe"), "createconfig", "/cf", str(config), "/dq", "en-US", "/o")
     # one index with every size: the kind that a package in several parts needs would leave some out
     config.write_text(re.sub(r"(?s)<packaging>.*?</packaging>", "", config.read_text(encoding="utf-8-sig")), encoding="utf-8")
-    subprocess.run([tool("makepri.exe"), "new", "/pr", str(FOLDER), "/cf", str(config), "/of",
-                    str(FOLDER / "resources.pri"), "/mn", str(FOLDER / "AppxManifest.xml"), "/o"],
-                   check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([tool("makeappx.exe"), "pack", "/d", str(FOLDER), "/p", str(OUT), "/o"],
-                   check=True, stdout=subprocess.DEVNULL)
+    run(tool("makepri.exe"), "new", "/pr", str(FOLDER), "/cf", str(config), "/of", str(FOLDER / "resources.pri"),
+        "/mn", str(FOLDER / "AppxManifest.xml"), "/o")
+    run(tool("makeappx.exe"), "pack", "/d", str(FOLDER), "/p", str(OUT), "/o")
     print(OUT, f"{OUT.stat().st_size / 1e6:.0f} MB, version {store_version(__version__)}")
 
 
