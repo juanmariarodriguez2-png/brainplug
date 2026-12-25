@@ -110,6 +110,21 @@ def clients() -> list[Client]:
     ]
 
 
+def _store_app() -> bool:
+    """Is this the Microsoft Store's Brainplug? Windows runs a package apart: new files it writes in AppData
+    stay in a private copy that no other program sees, while changes to a file already there are real."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return False
+    import ctypes
+    return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(ctypes.c_uint32(0)), None) != 15700  # no package
+
+
+def _private_copy(path: Path) -> bool:
+    """Would a new file here stay out of sight of the assistant that should read it?"""
+    places = [Path(os.environ[v]) for v in ("APPDATA", "LOCALAPPDATA") if os.environ.get(v)]
+    return _store_app() and any(path.is_relative_to(p) for p in places)
+
+
 def server_command(vault: str | Path | None, inputs: list[str] | None = None,
                    sessions: bool = False, pdf: bool = False, share: bool = False,
                    device: str = "") -> tuple[str, list[str]]:
@@ -123,6 +138,8 @@ def server_command(vault: str | Path | None, inputs: list[str] | None = None,
             return os.environ["APPIMAGE"], args
         if sys.platform == "darwin" and re.match(r"/Volumes/|.*/AppTranslocation/", sys.executable):
             raise ValueError("Move Brainplug to your Applications folder first, and open it from there.")
+        if _store_app():  # its own folder is closed to other programs and changes with each version; this does not
+            return str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "WindowsApps" / "brainplug-cli.exe"), args
         return str(Path(sys.executable).with_name("brainplug-cli" + (".exe" if os.name == "nt" else ""))), args
     exe = shutil.which(NAME)
     temporary = exe and re.search(r"[\\/](?:uv[\\/]archive-|\.cache[\\/]uv[\\/]|pipx[\\/]\.cache)", exe)
@@ -151,8 +168,18 @@ def obsidian_vaults() -> list[Path]:
 
 
 # ------------------------------------------------------------------ writing
+NO_FILE = "no settings file yet"  # what connect_one answers when only the assistant itself can create it
+_CREATE_FILE = {
+    "claude-desktop": "in Claude Desktop, open Settings › Developer › Edit Config",
+    "vscode": "in VS Code, press Ctrl+Shift+P and choose MCP: Open User Configuration",
+}
+
+
 def _merge_json(path: Path, servers: str, entry: dict, dry: bool) -> str:
     data: dict = {}
+    private = _private_copy(path)
+    if private and not path.exists():
+        return NO_FILE
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8") or "{}")
@@ -166,12 +193,18 @@ def _merge_json(path: Path, servers: str, entry: dict, dry: bool) -> str:
     state = "updated" if NAME in table else "added"
     if dry:
         return f"would be {state}"
+    table[NAME] = entry
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if private:  # in place: a new file put over it would be the private copy. The backup is ours to keep
+        saved = access.private_dir(access.cache_dir() / "backups")
+        shutil.copy2(path, saved / f"{path.parent.name}-{path.name}.{datetime.now():%Y%m%d-%H%M%S}.bak")
+        path.write_text(text, encoding="utf-8")
+        return state
     if path.exists():
         shutil.copy2(path, path.with_name(f"{path.name}.{datetime.now():%Y%m%d-%H%M%S}.bak"))
-    table[NAME] = entry
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
     return state
 
@@ -260,6 +293,8 @@ def connect(vault: str | Path | None, inputs: list[str] | None = None, only: lis
         if state == "unreadable":
             state = "its settings file could not be read, so it was left as it is; add this by hand:\n    " + json.dumps(
                 {client.servers: {NAME: {"command": command, "args": own}}})
+        elif state == NO_FILE:
+            state = f"{NO_FILE}: {_CREATE_FILE.get(client.key, 'open its MCP settings once')}, then connect again"
         elif state == "manual":
             state = f"run: claude mcp add --scope user {NAME} -- {command} {' '.join(own)}"
         say(f"  {client.name:<15} {state}{where if state in ('added', 'updated', 'unchanged') else ''}")

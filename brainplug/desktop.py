@@ -175,6 +175,9 @@ class Desk:
             if client.found():
                 state = assistants.connect_one(client, command, [*args, "--client", client.name])
                 done.append({"name": client.name, "connected": state in ("added", "updated", "unchanged"), "state": state})
+        # Claude Desktop may have several places: one that has no file yet does not matter if another took it
+        ready = {d["name"] for d in done if d["connected"]}
+        done = [d for d in done if d["state"] != assistants.NO_FILE or d["name"] not in ready]
         return {"ok": True, "vault": str(folder), "found": done}
 
     @staticmethod

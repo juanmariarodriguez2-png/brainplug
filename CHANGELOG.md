@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- **Ready for the Microsoft Store.** The same desktop app as a Store package, which installs without
+  Windows' warning and updates itself. It connects your assistants through their own settings files; one
+  that has none yet (a Claude Desktop just installed) has to create it first, and the app says how.
 - **Your computers on your phone.** The web app on a phone has a button that brings the files your computers
   keep in the shared folder (`--share`) and draws them together at once. Installed, it remembers each
   computer, so bringing one up to date does not lose the others. If the phone keeps loading a file from

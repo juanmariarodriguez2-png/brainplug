@@ -71,6 +71,35 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\Programs\Brainplug\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
           Start-Sleep 5
           if (Test-Path "$env:LOCALAPPDATA\Programs\Brainplug\Brainplug.exe") { throw "Still there" }
+      - name: Build the Microsoft Store package
+        run: python packaging/windows/msix.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Store-package
+          path: dist/Brainplug-Store.msix
+      - name: Install it (the Store signs it; here, a certificate made for this run)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $who = (Get-Content packaging\windows\store.json -Raw | ConvertFrom-Json).publisher
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $who -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          Export-Certificate $cert -FilePath test.cer | Out-Null
+          Import-Certificate test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item dist\Brainplug-Store.msix test.msix
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint test.msix
+          if ($LASTEXITCODE) { exit 1 }
+          Add-AppxPackage test.msix
+          Get-AppxPackage Brainplug* | Format-List Name, Version, InstallLocation, Status
+      - name: Use the Store's app
+        run: |
+          python packaging/check_store.py
+          if ($LASTEXITCODE) { exit 1 }
+          python packaging/check_installed.py "$env:LOCALAPPDATA\Microsoft\WindowsApps" shots/store
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
