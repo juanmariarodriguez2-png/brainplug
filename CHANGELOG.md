@@ -1,19 +1,25 @@
 # Changelog
 
-## 0.8.1 — 2026-12-23
-
-- **A new version shows its new map.** After an update, the desktop app opened the map that the previous
-  version had drawn, and the new design only appeared after pressing Update. It now refreshes it by itself.
-
 ## Unreleased
 
 - **Ready for the Microsoft Store.** The same desktop app as a Store package, which installs without
   Windows' warning and updates itself. It connects your assistants through their own settings files; one
   that has none yet (a Claude Desktop just installed) has to create it first, and the app says how.
+
+## 0.9.0 — 2026-12-25
+
+- **Share your brain as a video.** A button on the map makes a ten-second vertical MP4 of your brain turning,
+  ending in brainplug.app, to share or download. It is made on your device, from the shape and colours only:
+  no titles, text or topic names.
 - **Your computers on your phone.** The web app on a phone has a button that brings the files your computers
   keep in the shared folder (`--share`) and draws them together at once. Installed, it remembers each
   computer, so bringing one up to date does not lose the others. If the phone keeps loading a file from
   the cloud and never hands it over, the app says how to get around it.
+
+## 0.8.1 — 2026-12-23
+
+- **A new version shows its new map.** After an update, the desktop app opened the map that the previous
+  version had drawn, and the new design only appeared after pressing Update. It now refreshes it by itself.
 
 ## 0.8.0 — 2026-12-22
 
