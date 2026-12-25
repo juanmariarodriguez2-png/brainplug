@@ -111,3 +111,31 @@ def test_build_reopen_and_update(tmp_path, chrome, monkeypatch):
         server.shutdown()
         server.server_close()
     assert not errors
+
+
+def test_an_assistant_without_settings_says_how_to_create_them(tmp_path, chrome, monkeypatch):
+    """The Store's app cannot create them itself."""
+    from playwright.sync_api import expect, sync_playwright
+
+    client = connect.Client("claude-desktop", "Claude Desktop", tmp_path / "Claude" / "config.json", marker=tmp_path)
+    monkeypatch.setattr(connect, "clients", lambda: [client])
+    monkeypatch.setattr(connect, "obsidian_vaults", lambda: [tmp_path])
+    monkeypatch.setattr(connect, "_private_copy", lambda path: True)
+    monkeypatch.setenv("BRAINPLUG_CACHE", str(tmp_path / "cache"))
+    desk = desktop.Desk(tmp_path / "data")
+    server, url = desktop.start(desk)
+    try:
+        with sync_playwright() as p:
+            page = p.chromium.launch(executable_path=chrome, args=GPU).new_page(locale="es-ES")
+            page.goto(f"{url}/?t={desk.token}")
+            page.click("#tab-ai")
+            page.click("#connect")
+            expect(page.locator("#aiStatus")).to_contain_text("Editar configuración")
+            client.config.parent.mkdir()
+            client.config.write_text("{}", encoding="utf-8")
+            page.click("#connect")
+            expect(page.locator("#aiStatus")).to_contain_text("Listo")
+            expect(page.locator("#found .side.on")).to_have_count(1)
+    finally:
+        server.shutdown()
+        server.server_close()
