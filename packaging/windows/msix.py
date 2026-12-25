@@ -52,7 +52,8 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
       </Extensions>
     </Application>
     <!-- what the assistants start: the alias is a path that stays the same from one version to the next -->
-    <Application Id="CommandLine" Executable="brainplug-cli.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="CommandLine" Executable="brainplug-cli.exe" EntryPoint="Windows.FullTrustApplication"
+      desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Brainplug (command line)" Description="Brainplug for your AI assistants"
         BackgroundColor="transparent" AppListEntry="none" Square150x150Logo="Assets\\Square150x150Logo.png"
         Square44x44Logo="Assets\\Square44x44Logo.png" />
