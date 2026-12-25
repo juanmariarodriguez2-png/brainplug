@@ -18,6 +18,8 @@ python -m pytest tests/browser -q
   that cannot be opened, and checks that each is named and the rest is built.
 * `test_shared_folder.py` opens a folder shared by two computers in both apps and checks that each
   thing appears once.
+* `test_video.py` makes a short video of the brain, also inside the desktop app's sandboxed frame, plays and downloads it,
+  and checks that only brainplug.app is written on it and the map comes back as it was.
 * `test_extension.py` loads `extension/` into Chrome, types into stand-in pages served on
   the real addresses of ChatGPT, Claude, Gemini and Perplexity, and checks what is stored:
   only what you sent, nothing while paused, the same conversation id as the address bar.
