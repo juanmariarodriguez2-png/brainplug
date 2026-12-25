@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- **Share your brain as a video.** A button on the map makes a ten-second vertical MP4 of your brain turning,
+  ending in brainplug.app, to share or download. It is made on your device, from the shape and colours only:
+  no titles, text or topic names.
 - **Your computers on your phone.** The web app on a phone has a button that brings the files your computers
   keep in the shared folder (`--share`) and draws them together at once. Installed, it remembers each
   computer, so bringing one up to date does not lose the others. If the phone keeps loading a file from
